@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PreviewContractController;
+use App\Http\Controllers\ShowAmendmentController;
 use App\Http\Controllers\ShowCashReportController;
 use App\Http\Controllers\ShowContractController;
 use App\Http\Controllers\ShowHomePageController;
@@ -17,4 +18,5 @@ Route::get('/recus/{payment}', ShowReceiptController::class)->name('receipts.sho
 Route::get('/caisse/rapport', ShowCashReportController::class)->name('cash.report');
 
 Route::get('/contrats/apercu', PreviewContractController::class)->name('contracts.preview');
-Route::get('/contrats/{lease}', ShowContractController::class)->whereNumber('lease')->name('contracts.show');
+Route::get('/contrats/{contract}', ShowContractController::class)->whereNumber('contract')->name('contracts.show');
+Route::get('/contrats/{contract}/avenants/{amendment}', ShowAmendmentController::class)->whereNumber(['contract', 'amendment'])->scopeBindings()->name('contracts.amendments.show');

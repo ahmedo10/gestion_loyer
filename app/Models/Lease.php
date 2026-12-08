@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -83,6 +84,24 @@ class Lease extends Model
     public function charges(): HasMany
     {
         return $this->hasMany(LeaseCharge::class);
+    }
+
+    /**
+     * @return HasMany<Contract, $this>
+     */
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(Contract::class);
+    }
+
+    /**
+     * Dernier contrat établi (brouillon, en vigueur ou clos).
+     *
+     * @return HasOne<Contract, $this>
+     */
+    public function latestContract(): HasOne
+    {
+        return $this->hasOne(Contract::class)->latestOfMany();
     }
 
     /**

@@ -71,13 +71,27 @@ class BusinessProfileTest extends TestCase
             ->assertSee('{locataire.nom}')
             ->fillForm([
                 'contract_title' => 'Contrat de bail',
-                'contract_articles' => [['title' => 'Objet', 'body' => 'Le bailleur loue le bien {bien.reference}.']],
+                'contract_title_ar' => 'عقد تسويغ',
+                'contract_articles' => [[
+                    'title' => 'Objet',
+                    'title_ar' => 'الموضوع',
+                    'applies_to' => 'real_estate',
+                    'body' => 'Le bailleur loue le bien {bien.reference}.',
+                    'body_ar' => 'يكري المكري {bien.reference}.',
+                ]],
             ])
             ->call('save')
             ->assertHasNoFormErrors();
 
         $this->assertSame('Contrat de bail', ContractTemplate::value('contract_title'));
-        $this->assertSame([['title' => 'Objet', 'body' => 'Le bailleur loue le bien {bien.reference}.']], ContractTemplate::articles());
+        $this->assertSame('عقد تسويغ', ContractTemplate::value('contract_title_ar'));
+        $this->assertSame([[
+            'title' => 'Objet',
+            'title_ar' => 'الموضوع',
+            'applies_to' => 'real_estate',
+            'body' => 'Le bailleur loue le bien {bien.reference}.',
+            'body_ar' => 'يكري المكري {bien.reference}.',
+        ]], ContractTemplate::articles());
 
         Livewire::test(ManageContract::class)->callAction('restoreDefaults');
 

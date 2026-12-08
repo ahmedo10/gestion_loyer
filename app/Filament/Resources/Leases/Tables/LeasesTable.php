@@ -5,7 +5,9 @@ namespace App\Filament\Resources\Leases\Tables;
 use App\Enums\LeaseKind;
 use App\Enums\LeaseStatus;
 use App\Enums\PropertyType;
+use App\Filament\Actions\ContractActions;
 use App\Filament\Actions\LeasingActions;
+use App\Filament\Resources\Contracts\ContractResource;
 use App\Models\Lease;
 use App\Support\Money;
 use Filament\Actions\Action;
@@ -88,8 +90,13 @@ class LeasesTable
                     ->icon('heroicon-o-document-text')
                     ->color('gray')
                     ->iconButton()
-                    ->tooltip('Imprimer le contrat')
-                    ->url(fn (Lease $record): string => route('contracts.show', $record), shouldOpenInNewTab: true),
+                    ->tooltip(fn (Lease $record): string => 'Contrat '.$record->latestContract?->number.' ('.$record->latestContract?->status->getLabel().')')
+                    ->visible(fn (Lease $record): bool => $record->latestContract !== null)
+                    ->url(fn (Lease $record): string => ContractResource::getUrl('view', ['record' => $record->latestContract])),
+                ContractActions::create('createContract', fn (?Lease $record): ?Lease => $record)
+                    ->iconButton()
+                    ->color('gray')
+                    ->tooltip('Établir le contrat'),
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),

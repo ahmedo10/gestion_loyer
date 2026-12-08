@@ -61,7 +61,7 @@ class LeaseResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['tenant', 'property']);
+        return parent::getEloquentQuery()->with(['tenant', 'property', 'latestContract']);
     }
 
     public static function form(Schema $schema): Schema

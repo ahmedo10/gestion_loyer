@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Building;
 use App\Models\ChargeType;
+use App\Models\Contract;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Invoice;
@@ -39,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
             'building' => Building::class,
             'property' => Property::class,
             'lease' => Lease::class,
+            'contract' => Contract::class,
             'charge_type' => ChargeType::class,
             'invoice' => Invoice::class,
             'payment' => Payment::class,
