@@ -4,9 +4,8 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\Role;
 use App\Models\Building;
-use App\Models\Room;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Lease;
+use App\Models\Property;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,39 +27,36 @@ class AdminAccessTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_a_student_session_cannot_open_the_admin_panel(): void
-    {
-        $this->actingAs(Student::factory()->create(), 'student')
-            ->get('/admin')
-            ->assertRedirect('/admin/login');
-    }
-
     public function test_every_admin_page_renders_for_a_super_admin(): void
     {
-        $stay = Stay::factory()->create();
-        $room = $stay->bed->room;
-        Stay::factory()->pending()->create();
+        $lease = Lease::factory()->create();
+        Lease::factory()->shortTerm()->reserved()->create();
 
         $this->actingAs(User::factory()->role(Role::SuperAdmin)->create());
 
         foreach ([
             '/admin',
             '/admin/buildings',
-            '/admin/rooms',
-            '/admin/rooms/create',
-            "/admin/rooms/{$room->id}",
-            "/admin/rooms/{$room->id}/edit",
-            '/admin/students',
-            '/admin/students/create',
-            "/admin/students/{$stay->student_id}",
-            "/admin/students/{$stay->student_id}/edit",
-            '/admin/stays',
-            "/admin/stays/{$stay->id}",
-            "/admin/stays/{$stay->id}/edit",
+            '/admin/properties',
+            '/admin/properties/create',
+            "/admin/properties/{$lease->property_id}",
+            "/admin/properties/{$lease->property_id}/edit",
+            '/admin/tenants',
+            '/admin/tenants/create',
+            "/admin/tenants/{$lease->tenant_id}",
+            "/admin/tenants/{$lease->tenant_id}/edit",
+            '/admin/leases',
+            "/admin/leases/{$lease->id}",
+            "/admin/leases/{$lease->id}/edit",
+            '/admin/planning',
+            '/admin/charge-types',
             '/admin/invoices',
             '/admin/payments',
+            '/admin/impayes',
             '/admin/users',
             '/admin/manage-settings',
+            '/admin/identite',
+            '/admin/modele-de-contrat',
         ] as $url) {
             $this->get($url)->assertOk();
         }
@@ -72,13 +68,14 @@ class AdminAccessTest extends TestCase
     public static function roleMatrix(): array
     {
         return [
-            'accueil : chambres en lecture' => [Role::Reception, '/admin/rooms', 200],
-            'accueil : pas de création de chambre' => [Role::Reception, '/admin/rooms/create', 403],
+            'accueil : biens en lecture' => [Role::Reception, '/admin/properties', 200],
+            'accueil : pas de création de bien' => [Role::Reception, '/admin/properties/create', 403],
+            'accueil : planning' => [Role::Reception, '/admin/planning', 200],
             'accueil : pas de gestion des comptes' => [Role::Reception, '/admin/users', 403],
             'accueil : pas de paramètres' => [Role::Reception, '/admin/manage-settings', 403],
-            'comptable : résidents en lecture' => [Role::Accountant, '/admin/students', 200],
-            'comptable : pas de création de résident' => [Role::Accountant, '/admin/students/create', 403],
-            'comptable : pas de chambres' => [Role::Accountant, '/admin/rooms', 403],
+            'comptable : locataires en lecture' => [Role::Accountant, '/admin/tenants', 200],
+            'comptable : pas de création de locataire' => [Role::Accountant, '/admin/tenants/create', 403],
+            'comptable : pas de biens' => [Role::Accountant, '/admin/properties', 403],
             'gérant : paramètres' => [Role::Manager, '/admin/manage-settings', 200],
             'gérant : pas de gestion des comptes' => [Role::Manager, '/admin/users', 403],
             'comptable : factures' => [Role::Accountant, '/admin/invoices', 200],
@@ -94,13 +91,13 @@ class AdminAccessTest extends TestCase
             ->assertStatus($status);
     }
 
-    public function test_a_room_with_history_cannot_be_deleted_even_by_a_super_admin(): void
+    public function test_a_property_with_history_cannot_be_deleted_even_by_a_super_admin(): void
     {
-        $stay = Stay::factory()->ended()->create();
+        $lease = Lease::factory()->ended()->create();
         $admin = User::factory()->role(Role::SuperAdmin)->create();
 
-        $this->assertFalse($admin->can('delete', $stay->bed->room));
-        $this->assertTrue($admin->can('delete', Room::factory()->for(Building::factory())->create()));
+        $this->assertFalse($admin->can('delete', $lease->property));
+        $this->assertTrue($admin->can('delete', Property::factory()->for(Building::factory())->create()));
     }
 
     public function test_a_super_admin_cannot_delete_their_own_account(): void

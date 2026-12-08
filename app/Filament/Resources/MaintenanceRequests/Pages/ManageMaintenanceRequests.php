@@ -6,7 +6,8 @@ use App\Actions\Maintenance\ReportIssue;
 use App\Enums\MaintenanceStatus;
 use App\Filament\Resources\MaintenanceRequests\MaintenanceRequestResource;
 use App\Models\MaintenanceRequest;
-use App\Models\Room;
+use App\Models\Property;
+use App\Models\Tenant;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -23,7 +24,8 @@ class ManageMaintenanceRequests extends ManageRecords
                 ->label('Signaler un problème')
                 ->using(fn (array $data): MaintenanceRequest => app(ReportIssue::class)->handle(
                     $data,
-                    room: filled($data['room_id'] ?? null) ? Room::findOrFail($data['room_id']) : null,
+                    property: filled($data['property_id'] ?? null) ? Property::findOrFail($data['property_id']) : null,
+                    tenant: filled($data['tenant_id'] ?? null) ? Tenant::findOrFail($data['tenant_id']) : null,
                 )),
         ];
     }

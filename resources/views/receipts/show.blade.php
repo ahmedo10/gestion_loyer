@@ -6,7 +6,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Reçu {{ $payment->receipt_number }} · {{ $foyerName }}</title>
+    <title>Reçu {{ $payment->receipt_number }} · {{ $businessName }}</title>
     <style>
         @page { size: A5 portrait; margin: 12mm; }
         :root { --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --accent: #2563eb; --danger: #b91c1c; }
@@ -14,7 +14,7 @@
         body { margin: 0; background: #f1f5f9; color: var(--ink); font: 13px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
         .sheet { position: relative; max-width: 148mm; margin: 24px auto; background: #fff; padding: 28px 30px; border-radius: 8px; box-shadow: 0 1px 3px rgba(15, 23, 42, .1); overflow: hidden; }
         header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--accent); padding-bottom: 14px; margin-bottom: 18px; }
-        .foyer { font-size: 17px; font-weight: 700; }
+        .business { font-size: 17px; font-weight: 700; }
         .title { text-align: right; }
         .title h1 { margin: 0; font-size: 18px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
         .title .no { font-weight: 700; font-size: 15px; }
@@ -49,7 +49,7 @@
             @if ($logoUrl)
                 <img src="{{ $logoUrl }}" alt="" style="width: 52px; height: 52px; object-fit: contain; margin-bottom: 6px">
             @endif
-            <div class="foyer">{{ $foyerName }}</div>
+            <div class="business">{{ $businessName }}</div>
             <div class="muted">Reçu de paiement</div>
         </div>
         <div class="title">
@@ -61,10 +61,10 @@
 
     <dl>
         <dt>Reçu de</dt>
-        <dd>{{ $payment->student->full_name }}</dd>
-        @if ($payment->student->reg_no)
-            <dt>N° d'inscription</dt>
-            <dd>{{ $payment->student->reg_no }}</dd>
+        <dd>{{ $payment->tenant->full_name }}</dd>
+        @if ($payment->tenant->phone)
+            <dt>Téléphone</dt>
+            <dd>{{ $payment->tenant->phone }}</dd>
         @endif
         <dt>Mode de paiement</dt>
         <dd>{{ $payment->method->getLabel() }}@if ($payment->reference) · {{ $payment->reference }}@endif</dd>
@@ -102,7 +102,7 @@
 
     <footer>
         <div class="signature">Le payeur</div>
-        <div class="signature">Pour le foyer{{ $payment->receiver ? ' — '.$payment->receiver->name : '' }}</div>
+        <div class="signature">Pour {{ $businessName }}{{ $payment->receiver ? ' — '.$payment->receiver->name : '' }}</div>
     </footer>
 </main>
 </body>

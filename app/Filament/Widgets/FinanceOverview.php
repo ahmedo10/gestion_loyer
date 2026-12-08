@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\InvoiceStatus;
-use App\Enums\UnpaidLevel;
 use App\Filament\Pages\UnpaidAlerts;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
@@ -43,7 +42,7 @@ class FinanceOverview extends StatsOverviewWidget
             ->sum('amount');
 
         $overdue = Invoice::query()->overdue()->toBase()
-            ->selectRaw('COUNT(*) AS invoices, COUNT(DISTINCT student_id) AS students, COALESCE(SUM(amount - paid_amount), 0) AS remaining')
+            ->selectRaw('COUNT(*) AS invoices, COUNT(DISTINCT tenant_id) AS tenants, COALESCE(SUM(amount - paid_amount), 0) AS remaining')
             ->first();
 
         $rate = (float) $billed > 0 ? (int) round(Invoice::query()->where('period', $period)->where('status', '!=', InvoiceStatus::Cancelled)->sum('paid_amount') * 100 / $billed) : null;
@@ -59,9 +58,7 @@ class FinanceOverview extends StatsOverviewWidget
                 ->color($rate === null ? 'warning' : 'primary')
                 ->url(InvoiceResource::getUrl()),
             Stat::make('Impayés en retard', Money::format($overdue->remaining))
-                ->description(($toBlock = UnpaidAlerts::studentCount(UnpaidLevel::Block)) > 0
-                    ? "{$overdue->students} résident(s), dont {$toBlock} à bloquer"
-                    : "{$overdue->invoices} facture(s), {$overdue->students} résident(s)")
+                ->description("{$overdue->invoices} facture(s), {$overdue->tenants} locataire(s)")
                 ->icon('heroicon-o-bell-alert')
                 ->color((int) $overdue->invoices > 0 ? 'danger' : 'gray')
                 ->url(UnpaidAlerts::getUrl()),

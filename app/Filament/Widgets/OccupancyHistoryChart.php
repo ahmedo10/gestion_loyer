@@ -2,11 +2,9 @@
 
 namespace App\Filament\Widgets;
 
-use App\Enums\BedStatus;
-use App\Enums\RoomStatus;
-use App\Enums\StayStatus;
-use App\Models\Bed;
-use App\Models\Stay;
+use App\Enums\LeaseStatus;
+use App\Models\Lease;
+use App\Models\Property;
 use Filament\Support\RawJs;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,12 +25,12 @@ class OccupancyHistoryChart extends ChartWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->can('viewAny', Stay::class);
+        return auth()->user()->can('viewAny', Lease::class);
     }
 
     public function getDescription(): ?string
     {
-        return 'Lits occupés au 15 du mois, rapportés aux '.$this->capacity().' lits disponibles aujourd\'hui';
+        return 'Biens loués au 15 du mois, rapportés aux '.$this->capacity().' biens proposés aujourd\'hui';
     }
 
     protected function getType(): string
@@ -48,11 +46,12 @@ class OccupancyHistoryChart extends ChartWidget
         $occupied = $months->map(function (string $month): int {
             $day = Carbon::createFromFormat('Y-m-d', $month.'-15')->toDateString();
 
-            return Stay::query()
-                ->whereIn('status', [StayStatus::Active, StayStatus::Ended])
+            return Lease::query()
+                ->whereIn('status', [LeaseStatus::Active, LeaseStatus::Ended])
                 ->whereDate('start_date', '<=', $day)
                 ->where(fn (Builder $q) => $q->whereNull('end_date')->orWhereDate('end_date', '>', $day))
-                ->count();
+                ->distinct()
+                ->count('property_id');
         });
 
         return [
@@ -64,10 +63,10 @@ class OccupancyHistoryChart extends ChartWidget
                     'borderRadius' => 4,
                 ],
                 [
-                    'label' => 'Résidents logés',
+                    'label' => 'Biens loués',
                     'data' => $occupied->all(),
                     'type' => 'line',
-                    'yAxisID' => 'students',
+                    'yAxisID' => 'properties',
                     'borderColor' => '#f59e0b',
                     'backgroundColor' => '#f59e0b',
                     'tension' => 0.3,
@@ -83,7 +82,7 @@ class OccupancyHistoryChart extends ChartWidget
             {
                 scales: {
                     y: { beginAtZero: true, max: 100, ticks: { callback: (value) => value + ' %' } },
-                    students: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { precision: 0 } },
+                    properties: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { precision: 0 } },
                 },
             }
         JS);
@@ -91,9 +90,6 @@ class OccupancyHistoryChart extends ChartWidget
 
     private function capacity(): int
     {
-        return Bed::query()
-            ->where('status', BedStatus::Active)
-            ->whereHas('room', fn (Builder $q) => $q->where('status', RoomStatus::Available))
-            ->count();
+        return Property::query()->available()->count();
     }
 }

@@ -33,7 +33,7 @@ class BuildingPolicy
 
     public function delete(User $user, Building $building): bool
     {
-        return $user->hasRole(Role::Manager) && $building->rooms()->doesntExist();
+        return $user->hasRole(Role::Manager) && $building->properties()->doesntExist();
     }
 
     public function deleteAny(User $user): bool

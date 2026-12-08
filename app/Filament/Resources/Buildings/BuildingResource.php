@@ -2,13 +2,11 @@
 
 namespace App\Filament\Resources\Buildings;
 
-use App\Enums\BuildingGender;
 use App\Filament\Resources\Buildings\Pages\ManageBuildings;
 use App\Models\Building;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -23,11 +21,11 @@ class BuildingResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Hébergement';
+    protected static string|UnitEnum|null $navigationGroup = 'Location';
 
-    protected static ?int $navigationSort = 40;
+    protected static ?int $navigationSort = 60;
 
-    protected static ?string $modelLabel = 'bâtiment';
+    protected static ?string $modelLabel = 'immeuble';
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -40,12 +38,14 @@ class BuildingResource extends Resource
                     ->required()
                     ->maxLength(100)
                     ->unique(ignoreRecord: true),
-                Select::make('gender')
-                    ->label('Public accueilli')
-                    ->options(BuildingGender::class)
-                    ->default(BuildingGender::Mixed)
-                    ->required()
-                    ->helperText('Un bâtiment réservé refuse l\'installation de résident(e)s de l\'autre genre.'),
+                TextInput::make('city')
+                    ->label('Ville')
+                    ->maxLength(100),
+                TextInput::make('address')
+                    ->label('Adresse')
+                    ->helperText('Reprise pour les biens de l\'immeuble qui n\'ont pas leur propre adresse.')
+                    ->maxLength(255)
+                    ->columnSpanFull(),
                 TextInput::make('notes')
                     ->label('Remarques')
                     ->maxLength(255)
@@ -56,7 +56,7 @@ class BuildingResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->withCount('rooms'))
+            ->modifyQueryUsing(fn ($query) => $query->withCount('properties'))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')
@@ -64,11 +64,12 @@ class BuildingResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->description(fn (Building $record): ?string => $record->notes),
-                TextColumn::make('gender')
-                    ->label('Public')
-                    ->badge(),
-                TextColumn::make('rooms_count')
-                    ->label('Chambres')
+                TextColumn::make('city')
+                    ->label('Ville')
+                    ->description(fn (Building $record): ?string => $record->address)
+                    ->placeholder('—'),
+                TextColumn::make('properties_count')
+                    ->label('Biens')
                     ->numeric()
                     ->sortable(),
             ])

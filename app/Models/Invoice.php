@@ -17,11 +17,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * Facture d'un résident pour une période AAAA-MM : loyer mensuel d'un séjour, ou facture spécifique sans séjour.
+ * Facture d'un locataire pour une période AAAA-MM : loyer mensuel d'une location longue durée, location courte durée
+ * facturée en une fois (période = mois d'arrivée), ou facture spécifique sans location.
  * amount est la somme de ses lignes (loyer, frais, remises) ; paid_amount et status sont tenus à jour
  * par App\Actions\Billing\AllocatePayments.
  */
-#[Fillable(['student_id', 'stay_id', 'kind', 'period', 'label', 'amount', 'paid_amount', 'due_date', 'status', 'notes'])]
+#[Fillable(['tenant_id', 'lease_id', 'kind', 'period', 'label', 'amount', 'paid_amount', 'due_date', 'status', 'notes'])]
 class Invoice extends Model
 {
     /** @use HasFactory<InvoiceFactory> */
@@ -42,19 +43,19 @@ class Invoice extends Model
     }
 
     /**
-     * @return BelongsTo<Student, $this>
+     * @return BelongsTo<Tenant, $this>
      */
-    public function student(): BelongsTo
+    public function tenant(): BelongsTo
     {
-        return $this->belongsTo(Student::class);
+        return $this->belongsTo(Tenant::class);
     }
 
     /**
-     * @return BelongsTo<Stay, $this>
+     * @return BelongsTo<Lease, $this>
      */
-    public function stay(): BelongsTo
+    public function lease(): BelongsTo
     {
-        return $this->belongsTo(Stay::class);
+        return $this->belongsTo(Lease::class);
     }
 
     /**
@@ -95,15 +96,18 @@ class Invoice extends Model
     }
 
     /**
-     * Intitulé affiché : « Octobre 2026 » pour un loyer, le libellé pour une facture spécifique.
+     * Intitulé affiché : « Octobre 2026 » pour un loyer, le libellé pour une courte durée ou une facture spécifique.
      *
      * @return Attribute<string, never>
      */
     protected function title(): Attribute
     {
-        return Attribute::get(fn (): string => $this->kind === InvoiceKind::Extra && filled($this->label)
-            ? $this->label.' · '.$this->period_label
-            : $this->period_label);
+        return Attribute::get(fn (): string => match (true) {
+            $this->kind === InvoiceKind::Extra && filled($this->label) => $this->label.' · '.$this->period_label,
+            $this->kind === InvoiceKind::Booking && filled($this->label) => $this->label,
+            $this->kind === InvoiceKind::Rent && filled($this->label) => $this->period_label.' · '.$this->label,
+            default => $this->period_label,
+        });
     }
 
     public function isOverdue(): bool
@@ -130,31 +134,4 @@ class Invoice extends Model
         $query->outstanding()->where('due_date', '<', today());
     }
 
-    /**
-     * Impayés dont le jour de blocage de leur mois est atteint (par défaut le 10).
-     *
-     * @param  Builder<Invoice>  $query
-     */
-    public function scopeToBlock(Builder $query): void
-    {
-        $query->overdue()->where('period', '<=', self::lastBlockablePeriod());
-    }
-
-    public function isToBlock(): bool
-    {
-        return $this->isOverdue() && $this->period <= self::lastBlockablePeriod();
-    }
-
-    /**
-     * Dernier mois (AAAA-MM) dont le jour de blocage est atteint aujourd'hui.
-     */
-    public static function lastBlockablePeriod(): string
-    {
-        return today()->subDays(self::blockDay() - 1)->format('Y-m');
-    }
-
-    public static function blockDay(): int
-    {
-        return min(28, max(1, (int) Setting::valueOf('unpaid_block_day')));
-    }
 }

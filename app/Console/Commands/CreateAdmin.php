@@ -13,7 +13,7 @@ use Illuminate\Validation\Rules\Password;
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\text;
 
-#[Signature('foyer:create-admin {email? : Email de connexion} {--name= : Nom affiché}')]
+#[Signature('loyer:create-admin {email? : Email de connexion} {--name= : Nom affiché}')]
 #[Description('Crée un compte super administrateur')]
 class CreateAdmin extends Command
 {

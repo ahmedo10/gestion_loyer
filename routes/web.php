@@ -17,4 +17,4 @@ Route::get('/recus/{payment}', ShowReceiptController::class)->name('receipts.sho
 Route::get('/caisse/rapport', ShowCashReportController::class)->name('cash.report');
 
 Route::get('/contrats/apercu', PreviewContractController::class)->name('contracts.preview');
-Route::get('/contrats/{stay}', ShowContractController::class)->whereNumber('stay')->name('contracts.show');
+Route::get('/contrats/{lease}', ShowContractController::class)->whereNumber('lease')->name('contracts.show');

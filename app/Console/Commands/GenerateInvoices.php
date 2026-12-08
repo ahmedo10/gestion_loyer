@@ -8,8 +8,8 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
-#[Signature('foyer:generate-invoices {month? : Mois au format AAAA-MM (mois courant par défaut)}')]
-#[Description('Génère les factures mensuelles des séjours')]
+#[Signature('loyer:generate-invoices {month? : Mois au format AAAA-MM (mois courant par défaut)}')]
+#[Description('Génère les factures mensuelles des locations longue durée')]
 class GenerateInvoices extends Command
 {
     public function handle(GenerateMonthlyInvoices $generateMonthlyInvoices): int

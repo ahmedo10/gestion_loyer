@@ -35,9 +35,4 @@ return [
         ],
     ],
 
-    'smartpss' => [
-        'token' => env('SMARTPSS_API_TOKEN', ''),
-        'device_sn' => env('SMARTPSS_DEVICE_SN', 'SMARTPSS-01'),
-    ],
-
 ];

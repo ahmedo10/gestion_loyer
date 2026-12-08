@@ -12,7 +12,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $title }} · {{ $foyerName }}</title>
+    <title>{{ $title }} · {{ $businessName }}</title>
     <style>
         @page { size: A4 portrait; margin: 14mm 12mm 16mm; @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 9px; color: #64748b; } }
         :root { --ink: #0f172a; --muted: #64748b; --line: #cbd5e1; --soft: #f1f5f9; --accent: #1e3a8a; --good: #166534; --bad: #b91c1c; --warn: #a16207; }
@@ -64,7 +64,7 @@
             @endif
             <div>
                 <div class="legal">{{ $legalName }}</div>
-                @if ($legalName !== $foyerName)<div>{{ $foyerName }}</div>@endif
+                @if ($legalName !== $businessName)<div>{{ $businessName }}</div>@endif
                 @if ($address)<div class="muted">{{ $address }}</div>@endif
                 <div class="muted">
                     @if ($taxId)MF : {{ $taxId }}@endif
@@ -203,7 +203,7 @@
     @if ($report['cancelled']->isNotEmpty())
         <h2>Reçus en espèces annulés (pour contrôle, non comptés)</h2>
         <table>
-            <thead><tr><th>N° reçu</th><th>Date</th><th>Résidente</th><th>Motif d'annulation</th><th class="num">Montant</th></tr></thead>
+            <thead><tr><th>N° reçu</th><th>Date</th><th>Locataire</th><th>Motif d'annulation</th><th class="num">Montant</th></tr></thead>
             <tbody>
             @foreach ($report['cancelled'] as $payment)
                 <tr>

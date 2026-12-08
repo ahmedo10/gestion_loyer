@@ -2,19 +2,21 @@
 
 namespace App\Support;
 
-use App\Models\Bed;
-use App\Models\Building;
-use App\Models\Room;
+use App\Enums\LeaseKind;
+use App\Enums\PropertyType;
+use App\Enums\TenantKind;
+use App\Models\Lease;
+use App\Models\Property;
 use App\Models\Setting;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 /**
- * Modèle du contrat de location (page « Modèle de contrat ») et sa mise en forme pour un séjour.
- * Les textes contiennent des variables {groupe.nom}, remplacées par les données du foyer, du locataire et du séjour.
+ * Modèle du contrat de location (page « Modèle de contrat ») et sa mise en forme pour une location.
+ * Les textes contiennent des variables {groupe.nom}, remplacées par les données du bailleur, du locataire,
+ * du bien et de la location.
  */
 class ContractTemplate
 {
@@ -22,12 +24,12 @@ class ContractTemplate
      * Champs texte du modèle, avec leur valeur par défaut.
      */
     public const FIELDS = [
-        'contract_title' => 'Contrat de location d\'habitation',
-        'contract_parties' => "{foyer.raison_sociale}, représentée par son {foyer.qualite_gerant} {foyer.gerant}, sise {foyer.adresse}, ci-après dénommée « le propriétaire », d'une part ;\n\nEt M./Mme {locataire.nom}, né(e) le {locataire.naissance}, {locataire.fonction}, titulaire de la CIN n° {locataire.cin} délivrée le {locataire.cin_date} à {locataire.cin_lieu}, demeurant {locataire.adresse}, ci-après dénommé(e) « le locataire », d'autre part.",
+        'contract_title' => 'Contrat de location',
+        'contract_parties' => "{bailleur.raison_sociale}, représenté(e) par {bailleur.signataire}, {bailleur.qualite}, demeurant {bailleur.adresse}, ci-après dénommé(e) « le bailleur », d'une part ;\n\nEt {locataire.nom}, {locataire.fonction}, titulaire de la pièce d'identité n° {locataire.cin} délivrée le {locataire.cin_date} à {locataire.cin_lieu}, demeurant {locataire.adresse}, téléphone {locataire.telephone}, ci-après dénommé(e) « le locataire », d'autre part.",
         'contract_preamble' => 'Il a été convenu et arrêté ce qui suit :',
         'contract_closing' => 'Fait en deux exemplaires originaux à {contrat.ville}, le {date.jour}.',
         'contract_city' => '',
-        'contract_owner_label' => 'Le propriétaire',
+        'contract_owner_label' => 'Le bailleur',
         'contract_tenant_label' => 'Le locataire',
         'contract_footer' => '',
         'contract_show_logo' => '1',
@@ -35,28 +37,28 @@ class ContractTemplate
 
     public const DEFAULT_ARTICLES = [
         [
-            'title' => 'Objet et durée',
-            'body' => "Le propriétaire loue au locataire, qui accepte, le lit {chambre.lit} de la chambre {chambre.type} n° {chambre.numero} ({chambre.batiment}) du foyer situé {foyer.adresse}, pour une durée de {sejour.duree} mois, non renouvelable tacitement, commençant le {sejour.debut} et se terminant le {sejour.fin}.\nLe locataire bénéficie de l'usage des cuisines et des sanitaires communs. Il ne peut en aucun cas héberger une autre personne, même temporairement ou à titre gracieux.",
+            'title' => 'Objet',
+            'body' => "Le bailleur donne en location au locataire, qui accepte, le bien suivant : {bien.designation} ({bien.type}, référence {bien.reference}) {bien.description_courte}.\nLe locataire déclare avoir visité le bien et le prendre dans l'état où il se trouve, constaté contradictoirement à la remise des clés.",
         ],
         [
-            'title' => 'Loyer',
-            'body' => "Le présent contrat est consenti moyennant un loyer mensuel forfaitaire et net de {sejour.loyer} ({sejour.loyer_lettres}), payable d'avance au plus tard le {facturation.jour_echeance} de chaque mois.\nUn loyer resté impayé après le {facturation.jour_blocage} du mois peut entraîner la suspension du badge d'accès jusqu'à son règlement.",
+            'title' => 'Durée',
+            'body' => 'La présente location est consentie en {location.formule} pour une durée de {location.duree}, commençant le {location.debut} et prenant fin le {location.fin}.',
+        ],
+        [
+            'title' => 'Prix de la location',
+            'body' => 'La location est consentie moyennant {location.loyer} ({location.loyer_lettres}) {location.unite}, {location.modalites_paiement}.',
         ],
         [
             'title' => 'Caution',
-            'body' => "À la signature du présent contrat, le locataire remet au propriétaire, à titre de caution, la somme de {sejour.caution} ({sejour.caution_lettres}).\nCette somme lui est restituée à l'expiration ou à la résiliation du contrat, après un état des lieux contradictoire, déduction faite des sommes restant dues et des frais de réparation ou de remise en état des lieux.",
+            'body' => "À la signature du présent contrat, le locataire remet au bailleur, à titre de caution, la somme de {location.caution} ({location.caution_lettres}).\nCette somme lui est restituée à la fin de la location, après vérification de l'état du bien, déduction faite des sommes restant dues et des frais de réparation ou de remise en état.",
         ],
         [
             'title' => 'Obligations du locataire',
-            'body' => "Le locataire s'engage à occuper les lieux paisiblement et à respecter le règlement intérieur du foyer, notamment l'heure de retour fixée à {foyer.couvre_feu} et les règles de visite.\nIl maintient sa chambre et les espaces communs en bon état de propreté et répond des dégradations dont il serait l'auteur.",
-        ],
-        [
-            'title' => 'Aménagements',
-            'body' => "Aucune transformation ni modification ne peut être apportée aux lieux loués sans l'accord écrit du propriétaire.\nIl est interdit d'introduire des appareils dangereux ou de forte consommation électrique.",
+            'body' => "Le locataire s'engage à utiliser le bien paisiblement et conformément à sa destination, à l'entretenir en bon état et à le restituer à la date prévue dans l'état où il l'a reçu.\nIl répond des dégradations et pertes survenues pendant la location. Il ne peut ni sous-louer ni céder le bien sans l'accord écrit du bailleur.",
         ],
         [
             'title' => 'Résiliation',
-            'body' => "En cas de manquement du locataire à l'une des clauses du présent contrat, notamment le défaut de paiement du loyer, le contrat peut être résilié de plein droit par le propriétaire après un avertissement resté sans effet.\nLe locataire qui souhaite quitter les lieux avant le terme en informe le propriétaire au moins un mois à l'avance.",
+            'body' => "En cas de manquement du locataire à l'une des clauses du présent contrat, notamment le défaut de paiement, le contrat peut être résilié de plein droit par le bailleur après une mise en demeure restée sans effet.\nPour une location longue durée, la partie qui souhaite mettre fin au contrat avant son terme en informe l'autre au moins un mois à l'avance.",
         ],
         [
             'title' => 'Litiges',
@@ -68,18 +70,17 @@ class ContractTemplate
      * Variables disponibles, avec leur description affichée sur la page de configuration.
      */
     public const VARIABLES = [
-        'foyer.nom' => 'Nom du foyer',
-        'foyer.raison_sociale' => 'Raison sociale',
-        'foyer.gerant' => 'Nom du gérant',
-        'foyer.qualite_gerant' => 'Qualité du gérant',
-        'foyer.adresse' => 'Adresse complète du foyer',
-        'foyer.ville' => 'Ville du foyer',
-        'foyer.telephone' => 'Téléphone du foyer',
-        'foyer.email' => 'Email du foyer',
-        'foyer.matricule_fiscal' => 'Matricule fiscal',
-        'foyer.registre_commerce' => 'Registre de commerce',
-        'foyer.couvre_feu' => 'Heure de couvre-feu',
-        'locataire.nom' => 'Nom complet du locataire',
+        'bailleur.nom' => 'Nom commercial',
+        'bailleur.raison_sociale' => 'Raison sociale ou nom du bailleur',
+        'bailleur.signataire' => 'Nom du signataire',
+        'bailleur.qualite' => 'Qualité du signataire',
+        'bailleur.adresse' => 'Adresse complète du bailleur',
+        'bailleur.ville' => 'Ville du bailleur',
+        'bailleur.telephone' => 'Téléphone du bailleur',
+        'bailleur.email' => 'Email du bailleur',
+        'bailleur.matricule_fiscal' => 'Matricule fiscal',
+        'bailleur.registre_commerce' => 'Registre de commerce',
+        'locataire.nom' => 'Nom complet du locataire (raison sociale et représentant pour une société)',
         'locataire.naissance' => 'Date de naissance',
         'locataire.fonction' => 'Profession ou qualité',
         'locataire.cin' => 'N° de pièce d\'identité',
@@ -87,23 +88,30 @@ class ContractTemplate
         'locataire.cin_lieu' => 'Lieu de délivrance de la pièce',
         'locataire.adresse' => 'Adresse du locataire',
         'locataire.telephone' => 'Téléphone du locataire',
-        'locataire.etablissement' => 'Établissement d\'études',
-        'locataire.tuteur' => 'Nom du tuteur',
-        'chambre.numero' => 'Numéro de la chambre',
-        'chambre.type' => 'Type : individuelle, double, triple…',
-        'chambre.lit' => 'Lettre du lit',
-        'chambre.batiment' => 'Bâtiment',
-        'chambre.etage' => 'Étage',
-        'sejour.debut' => 'Date d\'entrée',
-        'sejour.fin' => 'Date de fin prévue',
-        'sejour.duree' => 'Durée en mois',
-        'sejour.loyer' => 'Loyer mensuel',
-        'sejour.loyer_lettres' => 'Loyer mensuel en lettres',
-        'sejour.caution' => 'Caution',
-        'sejour.caution_lettres' => 'Caution en lettres',
-        'sejour.repas' => 'Formule repas : « avec repas » ou « sans repas »',
-        'facturation.jour_echeance' => 'Jour d\'échéance du loyer',
-        'facturation.jour_blocage' => 'Jour de blocage des impayés',
+        'locataire.matricule_fiscal' => 'Matricule fiscal d\'une société',
+        'locataire.garant' => 'Nom du garant',
+        'bien.reference' => 'Référence du bien',
+        'bien.designation' => 'Désignation du bien',
+        'bien.type' => 'Type : maison, appartement, local commercial, véhicule…',
+        'bien.adresse' => 'Adresse du bien',
+        'bien.etage' => 'Étage',
+        'bien.surface' => 'Surface en m²',
+        'bien.pieces' => 'Nombre de pièces',
+        'bien.meuble' => '« meublé » ou « non meublé »',
+        'bien.immatriculation' => 'Immatriculation ou numéro de série',
+        'bien.description_courte' => 'Adresse d\'un bien immobilier, immatriculation d\'un bien mobilier',
+        'location.formule' => '« location longue durée » ou « location courte durée »',
+        'location.debut' => 'Date de début',
+        'location.fin' => 'Date de fin prévue',
+        'location.duree' => 'Durée en mois ou en jours',
+        'location.loyer' => 'Loyer mensuel ou tarif journalier',
+        'location.loyer_lettres' => 'Loyer ou tarif en lettres',
+        'location.unite' => '« par mois » ou « par jour »',
+        'location.total' => 'Montant total d\'une courte durée',
+        'location.modalites_paiement' => 'Échéance mensuelle, ou total et date de paiement d\'une courte durée',
+        'location.caution' => 'Caution',
+        'location.caution_lettres' => 'Caution en lettres',
+        'facturation.jour_echeance' => 'Jour d\'échéance des loyers mensuels',
         'contrat.numero' => 'Numéro du contrat',
         'contrat.ville' => 'Ville de signature',
         'date.jour' => 'Date d\'impression',
@@ -123,13 +131,13 @@ class ContractTemplate
     }
 
     /**
-     * Contrat mis en forme pour un séjour (relations student et bed.room.building chargées).
+     * Contrat mis en forme pour une location (relations tenant et property chargées).
      *
      * @return array{number: string, title: string, parties: HtmlString, preamble: HtmlString, articles: list<array{title: string, body: HtmlString}>, closing: HtmlString, owner_label: string, tenant_label: string, footer: HtmlString, show_logo: bool}
      */
-    public static function render(Stay $stay): array
+    public static function render(Lease $lease): array
     {
-        $variables = self::variables($stay);
+        $variables = self::variables($lease);
 
         return [
             'number' => $variables['contrat.numero'],
@@ -149,87 +157,114 @@ class ContractTemplate
     }
 
     /**
-     * Valeur de chaque variable pour un séjour.
+     * Valeur de chaque variable pour une location.
      *
      * @return array<string, string>
      */
-    public static function variables(Stay $stay): array
+    public static function variables(Lease $lease): array
     {
-        $student = $stay->student;
-        $room = $stay->bed?->room;
-        $end = $stay->planned_end_date ?? $stay->end_date;
+        $tenant = $lease->tenant;
+        $property = $lease->property;
+        $end = $lease->end_date ?? $lease->planned_end_date;
+        $isShortTerm = $lease->kind === LeaseKind::ShortTerm;
+        $days = $lease->billableDays();
+        $totalMillimes = Money::toMillimes($lease->rent_amount) * $days;
+        $dueDays = max(0, (int) Setting::valueOf('booking_due_days'));
 
         return [
-            'foyer.nom' => FoyerProfile::name(),
-            'foyer.raison_sociale' => FoyerProfile::legalName(),
-            'foyer.gerant' => FoyerProfile::value('foyer_manager_name'),
-            'foyer.qualite_gerant' => FoyerProfile::value('foyer_manager_title'),
-            'foyer.adresse' => FoyerProfile::fullAddress(),
-            'foyer.ville' => FoyerProfile::value('foyer_city'),
-            'foyer.telephone' => FoyerProfile::value('foyer_phone'),
-            'foyer.email' => FoyerProfile::value('foyer_email'),
-            'foyer.matricule_fiscal' => FoyerProfile::value('foyer_tax_id'),
-            'foyer.registre_commerce' => FoyerProfile::value('foyer_trade_register'),
-            'foyer.couvre_feu' => (string) Setting::valueOf('curfew_time'),
-            'locataire.nom' => $student->full_name,
-            'locataire.naissance' => (string) $student->birth_date?->format('d/m/Y'),
-            'locataire.fonction' => (string) ($student->occupation ?: ($student->university ? 'résident(e) à '.$student->university : '')),
-            'locataire.cin' => (string) $student->national_id,
-            'locataire.cin_date' => (string) $student->national_id_issued_on?->format('d/m/Y'),
-            'locataire.cin_lieu' => (string) $student->national_id_issued_place,
-            'locataire.adresse' => collect([$student->address, $student->city])->filter()->join(', '),
-            'locataire.telephone' => (string) $student->phone,
-            'locataire.etablissement' => (string) $student->university,
-            'locataire.tuteur' => (string) $student->guardian_name,
-            'chambre.numero' => (string) $room?->number,
-            'chambre.type' => $room ? self::roomType($room->capacity) : '',
-            'chambre.lit' => (string) $stay->bed?->label,
-            'chambre.batiment' => (string) $room?->building?->name,
-            'chambre.etage' => (string) $room?->floorLabel(),
-            'sejour.debut' => (string) $stay->start_date?->format('d/m/Y'),
-            'sejour.fin' => (string) $end?->format('d/m/Y'),
-            'sejour.duree' => $stay->start_date && $end ? (string) max(1, (int) round($stay->start_date->diffInMonths($end->copy()->addDay()))) : '',
-            'sejour.loyer' => Money::format($stay->monthly_fee),
-            'sejour.loyer_lettres' => Str::lcfirst(Money::words($stay->monthly_fee ?? 0)),
-            'sejour.caution' => Money::format($stay->deposit),
-            'sejour.caution_lettres' => Str::lcfirst(Money::words($stay->deposit ?? 0)),
-            'sejour.repas' => $stay->with_meals ? 'avec repas' : 'sans repas',
+            'bailleur.nom' => BusinessProfile::name(),
+            'bailleur.raison_sociale' => BusinessProfile::legalName(),
+            'bailleur.signataire' => BusinessProfile::value('business_manager_name'),
+            'bailleur.qualite' => BusinessProfile::value('business_manager_title'),
+            'bailleur.adresse' => BusinessProfile::fullAddress(),
+            'bailleur.ville' => BusinessProfile::value('business_city'),
+            'bailleur.telephone' => BusinessProfile::value('business_phone'),
+            'bailleur.email' => BusinessProfile::value('business_email'),
+            'bailleur.matricule_fiscal' => BusinessProfile::value('business_tax_id'),
+            'bailleur.registre_commerce' => BusinessProfile::value('business_trade_register'),
+            'locataire.nom' => $tenant->kind === TenantKind::Company && filled($tenant->company_name)
+                ? $tenant->company_name.', représentée par '.$tenant->person_name
+                : $tenant->full_name,
+            'locataire.naissance' => (string) $tenant->birth_date?->format('d/m/Y'),
+            'locataire.fonction' => (string) $tenant->occupation,
+            'locataire.cin' => (string) $tenant->national_id,
+            'locataire.cin_date' => (string) $tenant->national_id_issued_on?->format('d/m/Y'),
+            'locataire.cin_lieu' => (string) $tenant->national_id_issued_place,
+            'locataire.adresse' => collect([$tenant->address, $tenant->city])->filter()->join(', '),
+            'locataire.telephone' => (string) $tenant->phone,
+            'locataire.matricule_fiscal' => (string) $tenant->tax_id,
+            'locataire.garant' => (string) $tenant->guarantor_name,
+            'bien.reference' => (string) $property->reference,
+            'bien.designation' => (string) $property->name,
+            'bien.type' => Str::lcfirst($property->type->getLabel()),
+            'bien.adresse' => (string) $property->fullAddress(),
+            'bien.etage' => (string) $property->floorLabel(),
+            'bien.surface' => $property->area ? rtrim(rtrim((string) $property->area, '0'), '.').' m²' : '',
+            'bien.pieces' => (string) $property->rooms_count,
+            'bien.meuble' => $property->furnished ? 'meublé' : 'non meublé',
+            'bien.immatriculation' => (string) $property->identifier,
+            'bien.description_courte' => self::shortDescription($property),
+            'location.formule' => $isShortTerm ? 'location courte durée' : 'location longue durée',
+            'location.debut' => (string) $lease->start_date?->format('d/m/Y'),
+            'location.fin' => (string) $end?->format('d/m/Y'),
+            'location.duree' => $isShortTerm
+                ? $days.' jour'.($days > 1 ? 's' : '')
+                : ($lease->start_date && $end ? max(1, (int) round($lease->start_date->diffInMonths($end))).' mois' : 'indéterminée'),
+            'location.loyer' => (string) Money::format($lease->rent_amount),
+            'location.loyer_lettres' => Str::lcfirst(Money::words($lease->rent_amount ?? 0)),
+            'location.unite' => $isShortTerm ? 'par jour' : 'par mois',
+            'location.total' => $isShortTerm ? (string) Money::format(Money::fromMillimes($totalMillimes)) : '',
+            'location.modalites_paiement' => $isShortTerm
+                ? 'soit un total de '.Money::format(Money::fromMillimes($totalMillimes)).' pour '.$days.' jour'.($days > 1 ? 's' : '').', payable au plus tard le '.$lease->start_date->copy()->addDays($dueDays)->format('d/m/Y')
+                : 'payable d\'avance au plus tard le '.Setting::valueOf('invoice_due_day').' de chaque mois',
+            'location.caution' => (string) Money::format($lease->deposit),
+            'location.caution_lettres' => Str::lcfirst(Money::words($lease->deposit ?? 0)),
             'facturation.jour_echeance' => (string) Setting::valueOf('invoice_due_day'),
-            'facturation.jour_blocage' => (string) Setting::valueOf('unpaid_block_day'),
-            'contrat.numero' => 'C-'.str_pad((string) ($stay->id ?? 0), 5, '0', STR_PAD_LEFT),
-            'contrat.ville' => self::value('contract_city') ?: FoyerProfile::value('foyer_city'),
+            'contrat.numero' => 'C-'.str_pad((string) ($lease->id ?? 0), 5, '0', STR_PAD_LEFT),
+            'contrat.ville' => self::value('contract_city') ?: BusinessProfile::value('business_city'),
             'date.jour' => Carbon::today()->format('d/m/Y'),
         ];
     }
 
     /**
-     * Séjour fictif pour l'aperçu du modèle, sans rien écrire en base.
+     * Location fictive pour l'aperçu du modèle, sans rien écrire en base.
      */
-    public static function sampleStay(): Stay
+    public static function sampleLease(): Lease
     {
-        $building = new Building(['name' => 'Bâtiment A']);
-        $room = (new Room(['number' => 'A101', 'floor' => 1, 'capacity' => 3]))->setRelation('building', $building);
-        $bed = (new Bed(['label' => 'A']))->setRelation('room', $room);
-        $student = new Student([
-            'first_name' => 'Ikram',
+        $property = new Property([
+            'reference' => 'APP-0001',
+            'name' => 'Appartement S+2',
+            'type' => PropertyType::Apartment,
+            'address' => '15 rue de Marseille',
+            'city' => 'Tunis',
+            'floor' => 2,
+            'area' => 95,
+            'rooms_count' => 3,
+            'furnished' => true,
+        ]);
+        $tenant = new Tenant([
+            'kind' => TenantKind::Individual,
+            'first_name' => 'Sami',
             'last_name' => 'Ben Salah',
-            'birth_date' => '2004-08-30',
+            'birth_date' => '1990-08-30',
             'national_id' => '09084834',
-            'national_id_issued_on' => '2022-08-31',
+            'national_id_issued_on' => '2020-08-31',
             'national_id_issued_place' => 'Tunis',
-            'occupation' => 'résidente',
+            'occupation' => 'ingénieur',
             'address' => '12 rue de la République',
             'city' => 'Nabeul',
+            'phone' => '98 123 456',
         ]);
 
         $start = Carbon::today()->startOfMonth();
 
-        return (new Stay([
+        return (new Lease([
+            'kind' => LeaseKind::LongTerm,
             'start_date' => $start,
-            'planned_end_date' => $start->copy()->addMonths(10)->subDay(),
-            'monthly_fee' => 280,
-            'deposit' => 280,
-        ]))->setRelation('student', $student)->setRelation('bed', $bed);
+            'planned_end_date' => $start->copy()->addYear(),
+            'rent_amount' => 900,
+            'deposit' => 1800,
+        ]))->setRelation('tenant', $tenant)->setRelation('property', $property);
     }
 
     /**
@@ -257,14 +292,21 @@ class ContractTemplate
         return new HtmlString(nl2br($html, false));
     }
 
-    private static function roomType(int $capacity): string
+    /**
+     * « situé 15 rue de Marseille, Tunis, 2e étage » ou « immatriculé 245 TU 1234 ».
+     */
+    private static function shortDescription(Property $property): string
     {
-        return match ($capacity) {
-            1 => 'individuelle',
-            2 => 'double',
-            3 => 'triple',
-            4 => 'quadruple',
-            default => "de {$capacity} lits",
-        };
+        if ($property->type->isRealEstate()) {
+            return collect([
+                $property->fullAddress() ? 'situé '.$property->fullAddress() : null,
+                $property->floorLabel() ? Str::lcfirst($property->floorLabel()) : null,
+                $property->type->isDwelling() ? ($property->furnished ? 'meublé' : 'non meublé') : null,
+            ])->filter()->join(', ');
+        }
+
+        return $property->identifier
+            ? ($property->type === PropertyType::Vehicle ? 'immatriculé ' : 'n° de série ').$property->identifier
+            : '';
     }
 }

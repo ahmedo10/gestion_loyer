@@ -2,24 +2,20 @@
 
 namespace App\Filament\Widgets;
 
-use App\Enums\BedStatus;
+use App\Enums\LeaseStatus;
 use App\Enums\MaintenancePriority;
-use App\Enums\RoomStatus;
-use App\Enums\StayStatus;
-use App\Enums\StudentStatus;
+use App\Filament\Resources\Leases\LeaseResource;
 use App\Filament\Resources\MaintenanceRequests\MaintenanceRequestResource;
-use App\Filament\Resources\Rooms\RoomResource;
-use App\Filament\Resources\Stays\StayResource;
-use App\Models\Bed;
+use App\Filament\Resources\Properties\PropertyResource;
+use App\Models\Lease;
 use App\Models\MaintenanceRequest;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Property;
+use App\Models\Tenant;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Chiffres clés de l'hébergement.
+ * Chiffres clés du parc loué.
  */
 class OccupancyOverview extends StatsOverviewWidget
 {
@@ -29,50 +25,47 @@ class OccupancyOverview extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->can('viewAny', Stay::class);
+        return auth()->user()->can('viewAny', Lease::class);
     }
 
     protected function getStats(): array
     {
-        $bedsAvailable = Bed::query()
-            ->where('status', BedStatus::Active)
-            ->whereHas('room', fn (Builder $q) => $q->where('status', RoomStatus::Available))
-            ->count();
+        $available = Property::query()->available()->count();
+        $occupied = Property::query()->available()->whereHas('activeLease')->count();
+        $rate = $available > 0 ? (int) round($occupied * 100 / $available) : 0;
 
-        $stays = Stay::query()->toBase()
-            ->selectRaw('SUM(status = ?) AS active, SUM(status = ?) AS pending', [StayStatus::Active->value, StayStatus::Pending->value])
-            ->selectRaw('SUM(status = ? AND planned_end_date BETWEEN CURDATE() AND CURDATE() + INTERVAL 30 DAY) AS ending_soon', [StayStatus::Active->value])
+        $leases = Lease::query()->toBase()
+            ->selectRaw('SUM(status = ? AND start_date <= CURDATE() + INTERVAL 7 DAY) AS arriving', [LeaseStatus::Reserved->value])
+            ->selectRaw('SUM(status = ? AND planned_end_date <= CURDATE() + INTERVAL 30 DAY) AS ending_soon', [LeaseStatus::Active->value])
             ->first();
-
-        $occupied = (int) $stays->active;
-        $rate = $bedsAvailable > 0 ? (int) round($occupied * 100 / $bedsAvailable) : 0;
 
         return [
             Stat::make('Taux d\'occupation', $rate.' %')
-                ->description("{$occupied} lits occupés sur {$bedsAvailable}")
+                ->description("{$occupied} bien(s) loué(s) sur {$available}")
                 ->icon('heroicon-o-chart-pie')
-                ->color($rate >= 90 ? 'danger' : ($rate >= 70 ? 'warning' : 'success'))
-                ->url(RoomResource::getUrl()),
-            Stat::make('Lits libres', max(0, $bedsAvailable - $occupied))
-                ->description('Prêts à accueillir un résident')
+                ->color($rate >= 90 ? 'success' : ($rate >= 60 ? 'warning' : 'danger'))
+                ->url(PropertyResource::getUrl()),
+            Stat::make('Biens libres aujourd\'hui', Property::query()->available()->freeBetween(today(), today()->addDay())->count())
+                ->description('Prêts à être loués')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
-                ->url(RoomResource::getUrl(parameters: ['tableFilters' => ['has_free_bed' => ['isActive' => true]]])),
-            Stat::make('Demandes en attente', (int) $stays->pending)
-                ->description('À traiter')
-                ->icon('heroicon-o-inbox')
-                ->color((int) $stays->pending > 0 ? 'warning' : 'gray')
-                ->url(StayResource::getUrl(parameters: ['activeTab' => 'pending'])),
-            Stat::make('Départs sous 30 jours', (int) $stays->ending_soon)
-                ->description(Student::query()->where('status', StudentStatus::Active)->count().' résidents actifs au total')
+                ->url(PropertyResource::getUrl(parameters: ['tableFilters' => ['free_today' => ['isActive' => true]]])),
+            Stat::make('Arrivées sous 7 jours', (int) $leases->arriving)
+                ->description('Réservations à remettre')
+                ->icon('heroicon-o-key')
+                ->color((int) $leases->arriving > 0 ? 'warning' : 'gray')
+                ->url(LeaseResource::getUrl(parameters: ['activeTab' => 'reserved'])),
+            Stat::make('Fins sous 30 jours', (int) $leases->ending_soon)
+                ->description(Tenant::query()->active()->count().' locataire(s) actif(s)')
                 ->icon('heroicon-o-calendar')
-                ->color('info'),
+                ->color('info')
+                ->url(LeaseResource::getUrl(parameters: ['activeTab' => 'active'])),
             ...$this->maintenanceStats(),
         ];
     }
 
     /**
-     * Demandes de maintenance non clôturées, visibles du gérant et de l'accueil.
+     * Demandes de maintenance non clôturées.
      *
      * @return array<int, Stat>
      */

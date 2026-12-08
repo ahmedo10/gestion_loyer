@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $contract['title'] }} {{ $contract['number'] }} · {{ $foyerName }}</title>
+    <title>{{ $contract['title'] }} {{ $contract['number'] }} · {{ $businessName }}</title>
     <style>
         @page { size: A4 portrait; margin: 16mm 18mm; }
         :root { --ink: #111827; --muted: #6b7280; --line: #d1d5db; --accent: #1e3a8a; }
@@ -35,14 +35,14 @@
 <body>
 <div class="toolbar">
     @if ($isPreview)
-        <span class="note">Aperçu avec une locataire fictive : enregistrez le modèle pour voir vos dernières modifications.</span>
+        <span class="note">Aperçu avec un locataire fictif : enregistrez le modèle pour voir vos dernières modifications.</span>
     @endif
     <button type="button" onclick="window.print()">Imprimer / enregistrer en PDF</button>
 </div>
 <main class="sheet">
     <header>
         @if ($contract['show_logo'] && $logoUrl)
-            <img src="{{ $logoUrl }}" alt="Logo {{ $foyerName }}">
+            <img src="{{ $logoUrl }}" alt="Logo {{ $businessName }}">
         @endif
         <div class="heading">
             <h1>{{ $contract['title'] }}</h1>

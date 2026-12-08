@@ -4,7 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\PaymentMethod;
 use App\Models\Payment;
-use App\Models\Student;
+use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -21,8 +21,8 @@ class PaymentFactory extends Factory
     {
         return [
             'receipt_number' => fake()->unique()->numerify('R'.now()->format('Y').'-#####'),
-            'student_id' => Student::factory(),
-            'amount' => 250,
+            'tenant_id' => Tenant::factory(),
+            'amount' => 800,
             'method' => PaymentMethod::Cash,
             'paid_at' => now(),
         ];

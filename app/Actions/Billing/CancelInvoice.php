@@ -21,13 +21,13 @@ class CancelInvoice
     public function handle(Invoice $invoice): void
     {
         DB::transaction(function () use ($invoice): void {
-            $invoice = Invoice::query()->with('student')->lockForUpdate()->findOrFail($invoice->getKey());
+            $invoice = Invoice::query()->with('tenant')->lockForUpdate()->findOrFail($invoice->getKey());
             if ($invoice->status === InvoiceStatus::Cancelled) {
                 throw new BillingRuleException('Cette facture est déjà annulée.');
             }
 
             $invoice->update(['status' => InvoiceStatus::Cancelled, 'paid_amount' => 0]);
-            $this->allocatePayments->handle($invoice->student);
+            $this->allocatePayments->handle($invoice->tenant);
             ActivityLog::record('invoice.cancel', $invoice);
         });
     }

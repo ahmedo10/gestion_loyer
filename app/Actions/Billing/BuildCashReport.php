@@ -78,7 +78,7 @@ class BuildCashReport
      */
     private function build(Carbon $from, Carbon $until, ?CashRegisterSession $session): array
     {
-        $receipts = $this->receipts($from, $until)->with('student')->orderBy('paid_at')->get();
+        $receipts = $this->receipts($from, $until)->with('tenant')->orderBy('paid_at')->get();
         $expenses = $this->expenses($from, $until)->with('category')->orderBy('spent_on')->orderBy('id')->get();
 
         $entries = $receipts->map(fn (Payment $payment): array => [
@@ -86,7 +86,7 @@ class BuildCashReport
             'with_time' => true,
             'reference' => $payment->receipt_number,
             'label' => $payment->reference ?: 'Encaissement loyer',
-            'party' => $payment->student?->full_name ?? '—',
+            'party' => $payment->tenant?->full_name ?? '—',
             'in' => Money::toMillimes($payment->amount),
             'out' => null,
         ])->concat($expenses->map(fn (Expense $expense): array => [
@@ -133,7 +133,7 @@ class BuildCashReport
                 ->map(fn (Collection $group): string => Money::fromMillimes($group->sum(fn (Expense $expense): int => Money::toMillimes($expense->amount))))
                 ->sortKeys(),
             'cancelled' => Payment::query()
-                ->with('student')
+                ->with('tenant')
                 ->where('method', PaymentMethod::Cash)
                 ->whereNotNull('cancelled_at')
                 ->whereBetween('paid_at', [$from, $until])

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Payments;
 
 use App\Enums\PaymentMethod;
 use App\Filament\Actions\BillingActions;
+use App\Filament\Resources\Tenants\TenantResource;
 use App\Filament\Resources\Payments\Pages\ManagePayments;
 use App\Models\Payment;
 use App\Support\Money;
@@ -39,7 +40,7 @@ class PaymentResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['student.activeStay.bed.room', 'receiver']);
+        return parent::getEloquentQuery()->with(['tenant', 'receiver']);
     }
 
     public static function table(Table $table): Table
@@ -57,11 +58,11 @@ class PaymentResource extends Resource
                     ->label('Date')
                     ->dateTime('d/m/Y H:i')
                     ->sortable(),
-                TextColumn::make('student.last_name')
-                    ->label('Résidente')
-                    ->formatStateUsing(fn (Payment $record): string => $record->student->full_name)
-                    ->description(fn (Payment $record): ?string => $record->student->activeStay?->bed ? 'Chambre '.$record->student->activeStay->bed->room->number : null)
-                    ->url(fn (Payment $record): string => route('filament.admin.resources.students.view', $record->student_id))
+                TextColumn::make('tenant.last_name')
+                    ->label('Locataire')
+                    ->formatStateUsing(fn (Payment $record): string => $record->tenant->full_name)
+                    ->description(fn (Payment $record): ?string => $record->tenant->phone)
+                    ->url(fn (Payment $record): string => TenantResource::getUrl('view', ['record' => $record->tenant_id]))
                     ->searchable(['first_name', 'last_name', 'email']),
                 TextColumn::make('amount')
                     ->label('Montant')

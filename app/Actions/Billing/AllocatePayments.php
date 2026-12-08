@@ -6,30 +6,30 @@ use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
-use App\Models\Student;
+use App\Models\Tenant;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Répartit les paiements valides d'un résident sur ses factures, de la plus ancienne à la plus récente.
+ * Répartit les paiements valides d'un locataire sur ses factures, de la plus ancienne à la plus récente.
  * Recalcul complet et déterministe : appelé après chaque encaissement, annulation ou nouvelle facture.
  * Le reliquat non affecté constitue une avance, consommée par les factures suivantes.
  */
 class AllocatePayments
 {
-    public function handle(Student $student): void
+    public function handle(Tenant $tenant): void
     {
-        DB::transaction(function () use ($student): void {
-            Student::query()->whereKey($student->getKey())->lockForUpdate()->first();
+        DB::transaction(function () use ($tenant): void {
+            Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->first();
 
             $invoices = Invoice::query()
-                ->whereBelongsTo($student)
+                ->whereBelongsTo($tenant)
                 ->where('status', '!=', InvoiceStatus::Cancelled)
                 ->orderBy('due_date')->orderBy('period')->orderBy('id')
                 ->get();
 
             $payments = Payment::query()
-                ->whereBelongsTo($student)
+                ->whereBelongsTo($tenant)
                 ->orderBy('paid_at')->orderBy('id')
                 ->get();
 

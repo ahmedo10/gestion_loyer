@@ -84,8 +84,13 @@
         .rooms { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
         .room { display: flex; flex-direction: column; gap: .75rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; transition: box-shadow .2s, transform .2s, border-color .2s; }
         .room:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--brand) 35%, var(--line)); box-shadow: 0 24px 48px -28px rgb(15 23 42 / .35); }
-        .beds { display: flex; gap: .35rem; }
-        .beds i { width: 26px; height: 18px; border-radius: 6px; background: var(--brand-soft); border: 1.5px solid color-mix(in oklab, var(--brand) 45%, transparent); }
+        .room { padding: 0; overflow: hidden; }
+        .room .photo { aspect-ratio: 4 / 3; background: var(--brand-soft); display: grid; place-items: center; color: var(--brand); }
+        .room .photo img { width: 100%; height: 100%; object-fit: cover; }
+        .room .body { display: flex; flex-direction: column; gap: .6rem; padding: 1.25rem 1.5rem 1.5rem; flex: 1; }
+        .type { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--brand); }
+        .types { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+        .types span { padding: .35rem .8rem; border-radius: 999px; border: 1px solid var(--line); font-size: .88rem; color: var(--muted); background: #fff; }
         .room h3 { font-size: 1.2rem; }
         .room .meta { color: var(--muted); font-size: .92rem; }
         .price { margin-top: auto; padding-top: .75rem; border-top: 1px dashed var(--line); }
@@ -142,19 +147,15 @@
             <span>{{ $name }}</span>
         </a>
         <nav class="nav" aria-label="Navigation principale">
-            <a href="#foyer">Le foyer</a>
-            <a href="#chambres">Chambres</a>
+            <a href="#apropos">À propos</a>
+            <a href="#biens">Nos biens</a>
             <a href="#services">Services</a>
             @if ($galleryUrls->isNotEmpty())
                 <a href="#galerie">Galerie</a>
             @endif
             <a href="#contact">Contact</a>
         </nav>
-        @if ($studentSpaceOpen)
-            <a class="btn btn-primary" href="/etudiant">Espace résident</a>
-        @else
-            <a class="btn btn-primary" href="#contact">Nous contacter</a>
-        @endif
+        <a class="btn btn-primary" href="#contact">Nous contacter</a>
     </div>
 </header>
 
@@ -170,8 +171,8 @@
                     <p class="lead">{{ $value('site_hero_text') }}</p>
                 @endif
                 <div class="actions">
-                    <a class="btn btn-primary" href="#contact">Réserver une place</a>
-                    <a class="btn btn-ghost" href="#chambres">Voir les chambres</a>
+                    <a class="btn btn-primary" href="#contact">Demander une visite</a>
+                    <a class="btn btn-ghost" href="#biens">Voir les biens</a>
                 </div>
             </div>
             <div class="hero-visual">
@@ -189,31 +190,31 @@
                 @if ($showAvailability)
                     <div class="hero-badge">
                         <span @class(['dot', 'full' => $stats['free'] === 0])></span>
-                        {{ $stats['free'] > 0 ? $stats['free'].' place(s) disponible(s)' : 'Complet — liste d\'attente ouverte' }}
+                        {{ $stats['free'] > 0 ? $stats['free'].' bien(s) libre(s) aujourd\'hui' : 'Tout est loué — contactez-nous pour les prochaines disponibilités' }}
                     </div>
                 @endif
             </div>
         </div>
         <div class="wrap">
             <div class="stats">
-                <div><strong>{{ $stats['rooms'] }}</strong><span>chambres meublées</span></div>
-                <div><strong>{{ $stats['beds'] }}</strong><span>places au total</span></div>
-                <div><strong>{{ count($services) }}</strong><span>services inclus ou en option</span></div>
+                <div><strong>{{ $stats['properties'] }}</strong><span>biens proposés</span></div>
+                <div><strong>{{ $stats['types'] }}</strong><span>catégories de biens</span></div>
+                <div><strong>{{ count($services) }}</strong><span>services proposés</span></div>
             </div>
         </div>
     </section>
 
-    <section id="foyer">
+    <section id="apropos">
         <div class="wrap about">
             <div>
-                <span class="eyebrow">Le foyer</span>
-                <h2>Un cadre calme pour réussir ses études</h2>
+                <span class="eyebrow">À propos</span>
+                <h2>Des biens entretenus, une location simple</h2>
             </div>
             <div>
                 @forelse ($about as $paragraph)
                     <p>{{ $paragraph }}</p>
                 @empty
-                    <p>{{ $name }} accueille les résidents dans des chambres meublées, avec des espaces communs entretenus chaque jour et un accès sécurisé.</p>
+                    <p>{{ $name }} propose à la location des maisons, appartements, locaux professionnels et biens mobiliers, au mois ou à la journée, avec un interlocuteur unique du contrat jusqu'à la restitution.</p>
                 @endforelse
                 @if ($address)
                     <p><strong>{{ $address }}</strong></p>
@@ -222,32 +223,50 @@
         </div>
     </section>
 
-    <section id="chambres" style="padding-top: 0">
+    <section id="biens" style="padding-top: 0">
         <div class="wrap">
             <div class="section-head">
-                <span class="eyebrow">Chambres</span>
-                <h2>Choisissez votre formule</h2>
-                <p class="lead">Chaque place comprend un lit, un bureau et un rangement. Cuisines et salles de bains communes.</p>
+                <span class="eyebrow">Nos biens</span>
+                <h2>Trouvez le bien qu'il vous faut</h2>
+                <p class="lead">Location longue durée au mois ou courte durée à la journée, selon le bien.</p>
             </div>
+            @if ($propertyTypes->count() > 1)
+                <div class="types">
+                    @foreach ($propertyTypes as $type)
+                        <span>{{ $type['label'] }} · {{ $type['count'] }}@if ($showAvailability) ({{ $type['free'] }} libre(s))@endif</span>
+                    @endforeach
+                </div>
+            @endif
             <div class="rooms">
-                @forelse ($roomTypes as $type)
+                @forelse ($properties as $property)
                     <article class="room">
-                        <div class="beds" aria-hidden="true">
-                            @for ($bed = 0; $bed < min($type['capacity'], 6); $bed++)
-                                <i></i>
-                            @endfor
+                        <div class="photo">
+                            @if ($property['photoUrl'])
+                                <img src="{{ $property['photoUrl'] }}" alt="{{ $property['name'] }}" loading="lazy">
+                            @else
+                                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21H3z"/><path d="M9 21v-6h6v6"/></svg>
+                            @endif
                         </div>
-                        <h3>{{ $type['label'] }}</h3>
-                        <div class="meta">{{ $type['capacity'] }} lit(s) par chambre · {{ $type['rooms'] }} chambre(s)</div>
-                        @if ($showAvailability)
-                            <span @class(['chip', 'full' => $type['free'] === 0])>{{ $type['free'] > 0 ? $type['free'].' place(s) libre(s)' : 'Complet' }}</span>
-                        @endif
-                        @if ($showPrices)
-                            <div class="price"><span>À partir de</span><br><strong>{{ $type['from'] }}</strong> <span>/ mois par lit</span></div>
-                        @endif
+                        <div class="body">
+                            <span class="type">{{ $property['typeLabel'] }}</span>
+                            <h3>{{ $property['name'] }}</h3>
+                            @if ($property['city'] || $property['details'])
+                                <div class="meta">{{ implode(' · ', array_filter([$property['city'], ...$property['details']])) }}</div>
+                            @endif
+                            @if ($showAvailability)
+                                <span @class(['chip', 'full' => ! $property['free']])>{{ $property['free'] ? 'Libre aujourd\'hui' : 'Loué actuellement' }}</span>
+                            @endif
+                            @if ($showPrices && $property['prices'])
+                                <div class="price">
+                                    @foreach ($property['prices'] as $price)
+                                        <strong>{{ $price }}</strong>@if (! $loop->last)<br>@endif
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
                     </article>
                 @empty
-                    <p class="lead">Les chambres seront bientôt présentées ici. Contactez-nous pour connaître les disponibilités.</p>
+                    <p class="lead">Nos biens seront bientôt présentés ici. Contactez-nous pour connaître les disponibilités.</p>
                 @endforelse
             </div>
         </div>
@@ -282,7 +301,7 @@
                 </div>
                 <div class="gallery">
                     @foreach ($galleryUrls as $url)
-                        <a href="{{ $url }}" target="_blank" rel="noopener"><img src="{{ $url }}" alt="Photo du foyer {{ $loop->iteration }}" loading="lazy"></a>
+                        <a href="{{ $url }}" target="_blank" rel="noopener"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }}" loading="lazy"></a>
                     @endforeach
                 </div>
             </div>
@@ -294,11 +313,11 @@
             <div class="contact">
                 <div>
                     <span class="eyebrow" style="color: rgb(255 255 255 / .8)">Contact</span>
-                    <h2>Une question, une réservation ?</h2>
-                    <p class="lead">Passez nous voir ou contactez l'accueil : nous vous répondons rapidement.</p>
+                    <h2>Une question, une visite, une réservation ?</h2>
+                    <p class="lead">Contactez-nous : nous vous répondons rapidement.</p>
                     <div style="display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem">
-                        @if ($value('foyer_phone'))
-                            <a class="btn" href="tel:{{ preg_replace('/[^\d+]/', '', $value('foyer_phone')) }}">Appeler l'accueil</a>
+                        @if ($value('business_phone'))
+                            <a class="btn" href="tel:{{ preg_replace('/[^\d+]/', '', $value('business_phone')) }}">Appeler</a>
                         @endif
                         @if ($whatsappUrl)
                             <a class="btn" href="{{ $whatsappUrl }}" target="_blank" rel="noopener">WhatsApp</a>
@@ -309,11 +328,11 @@
                     @if ($address)
                         <li><span><small>Adresse</small>@if ($value('site_map_url'))<a href="{{ $value('site_map_url') }}" target="_blank" rel="noopener">{{ $address }} ↗</a>@else{{ $address }}@endif</span></li>
                     @endif
-                    @if ($value('foyer_phone'))
-                        <li><span><small>Téléphone</small><a href="tel:{{ preg_replace('/[^\d+]/', '', $value('foyer_phone')) }}">{{ $value('foyer_phone') }}</a>@if ($value('foyer_phone_alt')) · <a href="tel:{{ preg_replace('/[^\d+]/', '', $value('foyer_phone_alt')) }}">{{ $value('foyer_phone_alt') }}</a>@endif</span></li>
+                    @if ($value('business_phone'))
+                        <li><span><small>Téléphone</small><a href="tel:{{ preg_replace('/[^\d+]/', '', $value('business_phone')) }}">{{ $value('business_phone') }}</a>@if ($value('business_phone_alt')) · <a href="tel:{{ preg_replace('/[^\d+]/', '', $value('business_phone_alt')) }}">{{ $value('business_phone_alt') }}</a>@endif</span></li>
                     @endif
-                    @if ($value('foyer_email'))
-                        <li><span><small>Email</small><a href="mailto:{{ $value('foyer_email') }}">{{ $value('foyer_email') }}</a></span></li>
+                    @if ($value('business_email'))
+                        <li><span><small>Email</small><a href="mailto:{{ $value('business_email') }}">{{ $value('business_email') }}</a></span></li>
                     @endif
                     @if ($value('site_opening_hours'))
                         <li><span><small>Horaires</small>{{ $value('site_opening_hours') }}</span></li>
@@ -327,9 +346,9 @@
 <footer>
     <div class="wrap">
         <div>
-            © {{ now()->year }} {{ $value('foyer_legal_name') ?: $name }}
-            @if ($value('foyer_tax_id'))
-                · MF {{ $value('foyer_tax_id') }}
+            © {{ now()->year }} {{ $value('business_legal_name') ?: $name }}
+            @if ($value('business_tax_id'))
+                · MF {{ $value('business_tax_id') }}
             @endif
         </div>
         <nav aria-label="Liens">
@@ -338,9 +357,6 @@
             @endif
             @if ($value('site_instagram'))
                 <a href="{{ $value('site_instagram') }}" target="_blank" rel="noopener">Instagram</a>
-            @endif
-            @if ($studentSpaceOpen)
-                <a href="/etudiant">Espace résident</a>
             @endif
             <a href="/admin">Accès personnel</a>
         </nav>

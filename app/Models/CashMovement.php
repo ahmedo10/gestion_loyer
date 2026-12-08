@@ -23,8 +23,8 @@ class CashMovement extends Model
         ];
     }
 
-    public function student(): BelongsTo
+    public function tenant(): BelongsTo
     {
-        return $this->belongsTo(Student::class, 'student_id');
+        return $this->belongsTo(Tenant::class, 'tenant_id');
     }
 }

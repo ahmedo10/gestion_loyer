@@ -6,6 +6,7 @@ use App\Enums\ExpenseStatus;
 use App\Filament\Actions\ExpenseActions;
 use App\Filament\Resources\Expenses\Pages\ManageExpenses;
 use App\Models\Expense;
+use App\Models\Property;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\Storage;
 use UnitEnum;
 
 /**
- * Dépenses du foyer : saisies avec justificatif, puis validées ou refusées par le gérant.
+ * Dépenses : rattachées à un bien ou générales, saisies avec justificatif, puis validées ou refusées par le gérant.
  */
 class ExpenseResource extends Resource
 {
@@ -45,7 +46,7 @@ class ExpenseResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['category', 'creator', 'reviewer']);
+        return parent::getEloquentQuery()->with(['category', 'property', 'creator', 'reviewer']);
     }
 
     public static function form(Schema $schema): Schema
@@ -58,6 +59,14 @@ class ExpenseResource extends Resource
                     ->searchable()
                     ->preload()
                     ->required(),
+                Select::make('property_id')
+                    ->label('Bien concerné')
+                    ->relationship('property', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (Property $record): string => $record->displayName())
+                    ->searchable(['reference', 'name'])
+                    ->preload()
+                    ->placeholder('Dépense générale')
+                    ->helperText('Rattacher la dépense à un bien permet de suivre sa rentabilité.'),
                 TextInput::make('amount')
                     ->label('Montant')
                     ->numeric()
@@ -105,6 +114,11 @@ class ExpenseResource extends Resource
                     ->label('Catégorie')
                     ->description(fn (Expense $record): ?string => $record->description)
                     ->searchable(),
+                TextColumn::make('property.reference')
+                    ->label('Bien')
+                    ->placeholder('Général')
+                    ->tooltip(fn (Expense $record): ?string => $record->property?->name)
+                    ->sortable(),
                 TextColumn::make('supplier')
                     ->label('Fournisseur')
                     ->placeholder('—')
@@ -133,6 +147,11 @@ class ExpenseResource extends Resource
                 SelectFilter::make('expense_category_id')
                     ->label('Catégorie')
                     ->relationship('category', 'name')
+                    ->preload(),
+                SelectFilter::make('property_id')
+                    ->label('Bien')
+                    ->relationship('property', 'reference')
+                    ->searchable()
                     ->preload(),
                 Filter::make('period')
                     ->schema([

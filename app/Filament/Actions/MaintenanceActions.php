@@ -45,7 +45,7 @@ class MaintenanceActions
                 Textarea::make('note')
                     ->label('Compte rendu')
                     ->placeholder('Joint du robinet changé, ampoule remplacée…')
-                    ->helperText('Visible par le résident.')
+                    ->helperText('Conservée avec la demande.')
                     ->rows(2)
                     ->maxLength(255),
             ])
@@ -67,7 +67,7 @@ class MaintenanceActions
                 TextInput::make('reason')
                     ->label('Motif')
                     ->placeholder('Doublon, pas une panne…')
-                    ->helperText('Visible par le résident.')
+                    ->helperText('Conservée avec la demande.')
                     ->required()
                     ->maxLength(255),
             ])

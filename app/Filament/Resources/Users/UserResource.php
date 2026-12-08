@@ -57,7 +57,7 @@ class UserResource extends Resource
                     ->default(Role::Reception)
                     ->required()
                     ->disabled(fn (?User $record): bool => $record?->is(auth()->user()) ?? false)
-                    ->helperText('Gérant : hébergement et paramètres · Comptable : finances · Accueil : entrées, séjours, visiteurs.'),
+                    ->helperText('Gérant : biens, locations et paramètres · Comptable : finances · Accueil : locataires, réservations, remises des clés.'),
                 Toggle::make('is_active')
                     ->label('Compte actif')
                     ->default(true)

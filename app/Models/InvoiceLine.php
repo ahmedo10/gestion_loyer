@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Ligne d'une facture : loyer, frais ou remise (montant négatif). Le montant de la facture est leur somme.
  * Ajoutées et retirées par App\Actions\Billing\AddInvoiceLine et RemoveInvoiceLine.
  */
-#[Fillable(['invoice_id', 'type', 'label', 'amount', 'created_by'])]
+#[Fillable(['invoice_id', 'type', 'label', 'amount', 'is_automatic', 'created_by'])]
 class InvoiceLine extends Model
 {
     /** @use HasFactory<InvoiceLineFactory> */
@@ -27,6 +27,7 @@ class InvoiceLine extends Model
         return [
             'type' => InvoiceLineType::class,
             'amount' => 'decimal:3',
+            'is_automatic' => 'boolean',
         ];
     }
 

@@ -8,15 +8,14 @@ use App\Enums\PaymentMethod;
 use App\Enums\Role;
 use App\Filament\Resources\Invoices\Pages\ManageInvoices;
 use App\Filament\Resources\Payments\Pages\ManagePayments;
-use App\Filament\Resources\Students\Pages\ViewStudent;
+use App\Filament\Resources\Tenants\Pages\ViewTenant;
 use App\Filament\Widgets\FinanceOverview;
 use App\Models\Invoice;
 use App\Models\Payment;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Lease;
+use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -25,16 +24,16 @@ class BillingScreensTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function payment(Student $student, float $amount = 5000): Payment
+    private function payment(Tenant $tenant, float $amount = 5000): Payment
     {
-        return app(RecordPayment::class)->handle($student, $amount, PaymentMethod::Cash, now()->subMinute());
+        return app(RecordPayment::class)->handle($tenant, $amount, PaymentMethod::Cash, now()->subMinute());
     }
 
     public function test_the_finance_pages_render_for_the_accountant(): void
     {
-        $stay = Stay::factory()->create();
-        Invoice::factory()->for($stay)->create(['student_id' => $stay->student_id]);
-        $this->payment($stay->student);
+        $lease = Lease::factory()->create();
+        Invoice::factory()->for($lease)->create(['tenant_id' => $lease->tenant_id]);
+        $this->payment($lease->tenant);
 
         $this->actingAs(User::factory()->role(Role::Accountant)->create());
 
@@ -44,13 +43,13 @@ class BillingScreensTest extends TestCase
         $this->get('/admin/payments')->assertOk();
     }
 
-    public function test_a_payment_is_recorded_from_the_student_page(): void
+    public function test_a_payment_is_recorded_from_the_tenant_page(): void
     {
-        $stay = Stay::factory()->create();
-        $invoice = Invoice::factory()->for($stay)->create(['student_id' => $stay->student_id, 'amount' => 8000]);
+        $lease = Lease::factory()->create();
+        $invoice = Invoice::factory()->for($lease)->create(['tenant_id' => $lease->tenant_id, 'amount' => 8000]);
         $this->actingAs(User::factory()->role(Role::Reception)->create());
 
-        Livewire::test(ViewStudent::class, ['record' => $stay->student_id])
+        Livewire::test(ViewTenant::class, ['record' => $lease->tenant_id])
             ->callAction('recordPayment', data: [
                 'amount' => 8000,
                 'method' => PaymentMethod::Cash->value,
@@ -59,12 +58,12 @@ class BillingScreensTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame(InvoiceStatus::Paid, $invoice->fresh()->status);
-        $this->assertStringStartsWith('R'.now()->format('Y').'-', $stay->student->payments()->sole()->receipt_number);
+        $this->assertStringStartsWith('R'.now()->format('Y').'-', $lease->tenant->payments()->sole()->receipt_number);
     }
 
     public function test_reception_can_record_but_not_cancel_or_generate(): void
     {
-        $payment = $this->payment(Student::factory()->create());
+        $payment = $this->payment(Tenant::factory()->create());
         $this->actingAs(User::factory()->role(Role::Reception)->create());
 
         Livewire::test(ManagePayments::class)
@@ -76,7 +75,7 @@ class BillingScreensTest extends TestCase
 
     public function test_the_accountant_cancels_a_payment_with_a_reason(): void
     {
-        $payment = $this->payment(Student::factory()->create());
+        $payment = $this->payment(Tenant::factory()->create());
         $this->actingAs(User::factory()->role(Role::Accountant)->create());
 
         Livewire::test(ManagePayments::class)
@@ -88,7 +87,7 @@ class BillingScreensTest extends TestCase
 
     public function test_invoices_are_generated_from_the_invoices_page(): void
     {
-        Stay::factory()->count(2)->create(['start_date' => now()->subMonths(2)]);
+        Lease::factory()->count(2)->create(['start_date' => now()->subMonths(2)]);
         $this->actingAs(User::factory()->role(Role::Manager)->create());
 
         Livewire::test(ManageInvoices::class)
@@ -98,11 +97,9 @@ class BillingScreensTest extends TestCase
         $this->assertSame(2, Invoice::query()->count());
     }
 
-    public function test_a_receipt_is_visible_to_staff_and_to_its_student_only(): void
+    public function test_a_receipt_is_visible_to_staff_only(): void
     {
-        $this->openStudentSpace();
-        $owner = Student::factory()->create();
-        $payment = $this->payment($owner, 12500);
+        $payment = $this->payment(Tenant::factory()->create(), 12500);
         $url = route('receipts.show', $payment);
 
         $this->get($url)->assertForbidden();
@@ -112,35 +109,15 @@ class BillingScreensTest extends TestCase
             ->assertOk()
             ->assertSee($payment->receipt_number)
             ->assertSee('Douze mille cinq cents');
-
-        auth('web')->logout();
-
-        $this->actingAs(Student::factory()->create(), 'student')->get($url)->assertForbidden();
-        $this->actingAs($owner, 'student')->get($url)->assertOk();
     }
 
     public function test_a_cancelled_receipt_is_stamped(): void
     {
-        $payment = $this->payment(Student::factory()->create());
+        $payment = $this->payment(Tenant::factory()->create());
         $payment->update(['cancelled_at' => now(), 'cancel_reason' => 'Erreur']);
 
         $this->actingAs(User::factory()->role(Role::Manager)->create())
             ->get(route('receipts.show', $payment))
             ->assertSee('ANNULÉ');
-    }
-
-    public function test_a_student_sees_their_balance_and_invoices(): void
-    {
-        $this->openStudentSpace();
-        Filament::setCurrentPanel('student');
-        $stay = Stay::factory()->create();
-        Invoice::factory()->for($stay)->create(['student_id' => $stay->student_id, 'amount' => 9000, 'period' => '2026-09']);
-        $this->payment($stay->student, 4000);
-
-        $this->actingAs($stay->student, 'student')
-            ->get('/etudiant/paiements')
-            ->assertOk()
-            ->assertSee('Reste à payer')
-            ->assertSee('Septembre 2026');
     }
 }

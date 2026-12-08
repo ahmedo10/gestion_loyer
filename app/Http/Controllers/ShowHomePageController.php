@@ -2,74 +2,108 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\RoomStatus;
-use App\Models\Room;
-use App\Models\Student;
-use App\Support\FoyerProfile;
+use App\Enums\LeaseKind;
+use App\Models\Property;
+use App\Support\BusinessProfile;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Site public du foyer (landing page), alimenté par la page « Identité du foyer » et par les chambres.
+ * Site public (landing page), alimenté par la page « Identité » et par les biens proposés à la location.
  */
 class ShowHomePageController extends Controller
 {
     public function __invoke(): View|RedirectResponse
     {
-        if (! FoyerProfile::enabled('site_enabled')) {
-            return redirect(Student::spaceIsOpen() ? '/etudiant' : '/admin');
+        if (! BusinessProfile::enabled('site_enabled')) {
+            return redirect('/admin');
         }
 
-        $rooms = Room::query()->withOccupancy()->where('status', RoomStatus::Available)->get();
+        $properties = Property::query()->with('building')->available()->orderBy('type')->orderBy('reference')->get();
+
+        $freeIds = Property::query()
+            ->available()
+            ->freeBetween(today(), today()->addDay())
+            ->pluck('id')
+            ->all();
+
+        $cards = $properties->map(fn (Property $property): array => $this->card($property, in_array($property->id, $freeIds, true)));
 
         return view('site.home', [
-            'name' => FoyerProfile::name(),
-            'value' => fn (string $field): string => FoyerProfile::value($field),
-            'logoUrl' => FoyerProfile::logoUrl(),
-            'heroImageUrl' => FoyerProfile::mediaUrl(FoyerProfile::value('site_hero_image')),
-            'galleryUrls' => collect(FoyerProfile::galleryPaths())->map(fn (string $path): ?string => FoyerProfile::mediaUrl($path))->filter()->values(),
-            'about' => collect(preg_split('/\R+/', FoyerProfile::value('site_about')))->map(fn (string $line): string => trim($line))->filter()->values(),
-            'services' => FoyerProfile::services(),
-            'roomTypes' => $this->roomTypes($rooms),
+            'name' => BusinessProfile::name(),
+            'value' => fn (string $field): string => BusinessProfile::value($field),
+            'logoUrl' => BusinessProfile::logoUrl(),
+            'heroImageUrl' => BusinessProfile::mediaUrl(BusinessProfile::value('site_hero_image')),
+            'galleryUrls' => collect(BusinessProfile::galleryPaths())->map(fn (string $path): ?string => BusinessProfile::mediaUrl($path))->filter()->values(),
+            'about' => collect(preg_split('/\R+/', BusinessProfile::value('site_about')))->map(fn (string $line): string => trim($line))->filter()->values(),
+            'services' => BusinessProfile::services(),
+            'properties' => $cards,
+            'propertyTypes' => $this->propertyTypes($cards),
             'stats' => [
-                'rooms' => $rooms->count(),
-                'beds' => (int) $rooms->sum('beds_in_service'),
-                'free' => (int) $rooms->sum(fn (Room $room): int => max(0, $room->beds_in_service - $room->beds_occupied)),
+                'properties' => $cards->count(),
+                'types' => $cards->pluck('type')->unique()->count(),
+                'free' => $cards->where('free', true)->count(),
             ],
-            'address' => FoyerProfile::fullAddress(),
-            'showPrices' => FoyerProfile::enabled('site_show_prices'),
-            'showAvailability' => FoyerProfile::enabled('site_show_availability'),
-            'whatsappUrl' => ($digits = preg_replace('/\D+/', '', FoyerProfile::value('site_whatsapp'))) ? 'https://wa.me/'.$digits : null,
-            'studentSpaceOpen' => Student::spaceIsOpen(),
-            'primaryColor' => preg_match('/^#[0-9a-fA-F]{6}$/', FoyerProfile::value('site_primary_color')) ? FoyerProfile::value('site_primary_color') : '#9f1239',
+            'address' => BusinessProfile::fullAddress(),
+            'showPrices' => BusinessProfile::enabled('site_show_prices'),
+            'showAvailability' => BusinessProfile::enabled('site_show_availability'),
+            'whatsappUrl' => ($digits = preg_replace('/\D+/', '', BusinessProfile::value('site_whatsapp'))) ? 'https://wa.me/'.$digits : null,
+            'primaryColor' => preg_match('/^#[0-9a-fA-F]{6}$/', BusinessProfile::value('site_primary_color')) ? BusinessProfile::value('site_primary_color') : '#1d4ed8',
         ]);
     }
 
     /**
-     * Chambres regroupées par nombre de lits : nombre de chambres, loyer le plus bas et places libres.
+     * Fiche publique d'un bien : uniquement des informations destinées aux visiteurs.
      *
-     * @param  Collection<int, Room>  $rooms
-     * @return Collection<int, array{label: string, capacity: int, rooms: int, from: string, free: int}>
+     * @return array{type: string, typeLabel: string, name: string, city: ?string, details: list<string>, prices: list<string>, photoUrl: ?string, free: bool}
      */
-    private function roomTypes(Collection $rooms): Collection
+    private function card(Property $property, bool $isFree): array
     {
-        return $rooms
-            ->groupBy('capacity')
-            ->sortKeys()
-            ->map(fn (Collection $group, int $capacity): array => [
-                'label' => match ($capacity) {
-                    1 => 'Chambre individuelle',
-                    2 => 'Chambre double',
-                    3 => 'Chambre triple',
-                    4 => 'Chambre quadruple',
-                    default => "Chambre de {$capacity} lits",
-                },
-                'capacity' => $capacity,
-                'rooms' => $group->count(),
-                'from' => Money::format($group->min(fn (Room $room): float => (float) $room->monthly_fee)),
-                'free' => (int) $group->sum(fn (Room $room): int => max(0, $room->beds_in_service - $room->beds_occupied)),
+        $details = array_values(array_filter([
+            $property->area ? rtrim(rtrim(number_format((float) $property->area, 2, ',', ' '), '0'), ',').' m²' : null,
+            $property->rooms_count ? $property->rooms_count.' pièce(s)' : null,
+            $property->type->isRealEstate() ? ($property->furnished ? 'Meublé' : 'Non meublé') : null,
+            $property->floorLabel(),
+        ]));
+
+        $prices = [];
+
+        foreach (LeaseKind::cases() as $kind) {
+            $rate = (float) $property->rateFor($kind);
+
+            if ($property->rental_mode->allows($kind) && $rate > 0) {
+                $prices[] = Money::format($rate).' '.$kind->rateUnit();
+            }
+        }
+
+        return [
+            'type' => $property->type->value,
+            'typeLabel' => $property->type->getLabel(),
+            'name' => $property->name,
+            'city' => $property->city ?: $property->building?->city,
+            'details' => $details,
+            'prices' => $prices,
+            'photoUrl' => BusinessProfile::mediaUrl($property->photo_path),
+            'free' => $isFree,
+        ];
+    }
+
+    /**
+     * Biens regroupés par type : nombre de biens et nombre de biens libres aujourd'hui.
+     *
+     * @param  Collection<int, array{type: string, typeLabel: string, free: bool}>  $cards
+     * @return Collection<int, array{label: string, count: int, free: int}>
+     */
+    private function propertyTypes(Collection $cards): Collection
+    {
+        return $cards
+            ->groupBy('type')
+            ->map(fn (Collection $group): array => [
+                'label' => $group->first()['typeLabel'],
+                'count' => $group->count(),
+                'free' => $group->where('free', true)->count(),
             ])
             ->values();
     }

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * Encaissement (reçu numéroté). Jamais supprimé : on l'annule avec un motif.
  */
 #[Fillable([
-    'receipt_number', 'student_id', 'amount', 'method', 'reference', 'paid_at', 'received_by', 'cash_register_session_id', 'notes',
+    'receipt_number', 'tenant_id', 'amount', 'method', 'reference', 'paid_at', 'received_by', 'cash_register_session_id', 'notes',
     'cancelled_at', 'cancelled_by', 'cancel_reason',
 ])]
 class Payment extends Model
@@ -37,11 +37,11 @@ class Payment extends Model
     }
 
     /**
-     * @return BelongsTo<Student, $this>
+     * @return BelongsTo<Tenant, $this>
      */
-    public function student(): BelongsTo
+    public function tenant(): BelongsTo
     {
-        return $this->belongsTo(Student::class);
+        return $this->belongsTo(Tenant::class);
     }
 
     /**

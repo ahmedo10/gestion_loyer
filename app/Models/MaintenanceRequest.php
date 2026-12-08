@@ -13,9 +13,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Demande d'intervention (panne, réclamation) sur une chambre ou un espace commun.
+ * Demande d'intervention (panne, réparation, réclamation) sur un bien ou d'ordre général.
  */
-#[Fillable(['student_id', 'room_id', 'category', 'priority', 'title', 'description', 'status', 'handled_by', 'resolution_note', 'resolved_at'])]
+#[Fillable(['tenant_id', 'property_id', 'category', 'priority', 'title', 'description', 'status', 'handled_by', 'resolution_note', 'resolved_at'])]
 class MaintenanceRequest extends Model
 {
     /** @use HasFactory<MaintenanceRequestFactory> */
@@ -35,19 +35,19 @@ class MaintenanceRequest extends Model
     }
 
     /**
-     * @return BelongsTo<Student, $this>
+     * @return BelongsTo<Tenant, $this>
      */
-    public function student(): BelongsTo
+    public function tenant(): BelongsTo
     {
-        return $this->belongsTo(Student::class);
+        return $this->belongsTo(Tenant::class);
     }
 
     /**
-     * @return BelongsTo<Room, $this>
+     * @return BelongsTo<Property, $this>
      */
-    public function room(): BelongsTo
+    public function property(): BelongsTo
     {
-        return $this->belongsTo(Room::class);
+        return $this->belongsTo(Property::class);
     }
 
     /**
@@ -76,10 +76,10 @@ class MaintenanceRequest extends Model
     }
 
     /**
-     * « Bât. A · Ch. 12 », ou « Espace commun ».
+     * « APP-0003 · Appartement Lafayette », ou « Général ».
      */
     public function locationLabel(): string
     {
-        return $this->room ? $this->room->building->name.' · Ch. '.$this->room->number : 'Espace commun';
+        return $this->property?->displayName() ?? 'Général';
     }
 }

@@ -6,7 +6,7 @@ use App\Enums\MaintenanceCategory;
 use App\Enums\MaintenancePriority;
 use App\Enums\MaintenanceStatus;
 use App\Models\MaintenanceRequest;
-use App\Models\Room;
+use App\Models\Property;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -22,7 +22,7 @@ class MaintenanceRequestFactory extends Factory
     public function definition(): array
     {
         return [
-            'room_id' => Room::factory(),
+            'property_id' => Property::factory(),
             'category' => MaintenanceCategory::Plumbing,
             'priority' => MaintenancePriority::Normal,
             'title' => fake()->randomElement(['Robinet qui fuit', 'Ampoule grillée', 'Serrure bloquée']),

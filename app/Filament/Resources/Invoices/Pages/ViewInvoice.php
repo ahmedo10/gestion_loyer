@@ -17,7 +17,7 @@ class ViewInvoice extends ViewRecord
 
     public function getTitle(): string
     {
-        return 'Facture '.$this->getRecord()->title.' — '.$this->getRecord()->student->full_name;
+        return 'Facture '.$this->getRecord()->title.' — '.$this->getRecord()->tenant->full_name;
     }
 
     protected function getHeaderActions(): array
@@ -26,7 +26,7 @@ class ViewInvoice extends ViewRecord
             // Recharge la page pour que le tableau des lignes reflète l'ajout
             BillingActions::addInvoiceLine()
                 ->after(fn (Invoice $record) => $this->redirect(InvoiceResource::getUrl('view', ['record' => $record]), navigate: true)),
-            BillingActions::recordPayment(fn (Invoice $record) => $record->student)
+            BillingActions::recordPayment(fn (Invoice $record) => $record->tenant)
                 ->visible(fn (Invoice $record): bool => in_array($record->status, [InvoiceStatus::Unpaid, InvoiceStatus::Partial], true)),
             BillingActions::cancelInvoice(),
         ];

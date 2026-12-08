@@ -17,6 +17,7 @@ enum MaintenanceCategory: string implements HasIcon, HasLabel
     case Locks = 'locks';
     case Internet = 'internet';
     case Cleaning = 'cleaning';
+    case Mechanical = 'mechanical';
     case Other = 'other';
 
     public function getLabel(): string
@@ -29,6 +30,7 @@ enum MaintenanceCategory: string implements HasIcon, HasLabel
             self::Locks => 'Serrure / porte',
             self::Internet => 'Internet / Wi-Fi',
             self::Cleaning => 'Propreté',
+            self::Mechanical => 'Mécanique / panne de matériel',
             self::Other => 'Autre',
         };
     }
@@ -43,6 +45,7 @@ enum MaintenanceCategory: string implements HasIcon, HasLabel
             self::Locks => 'heroicon-o-key',
             self::Internet => 'heroicon-o-wifi',
             self::Cleaning => 'heroicon-o-sparkles',
+            self::Mechanical => 'heroicon-o-cog-6-tooth',
             self::Other => 'heroicon-o-wrench-screwdriver',
         };
     }

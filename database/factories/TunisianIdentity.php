@@ -2,8 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\Gender;
-
 /**
  * Identités tunisiennes réalistes pour les données de test et de démonstration.
  */
@@ -33,21 +31,39 @@ class TunisianIdentity
         'Béja', 'Jendouba', 'Kasserine', 'Médenine', 'Mahdia', 'Sidi Bouzid', 'Kef', 'Tozeur', 'Siliana', 'Zaghouan',
     ];
 
-    public const UNIVERSITIES = [
-        'Université de Tunis El Manar' => ['Faculté des Sciences de Tunis', 'ENIT', 'Faculté de Médecine de Tunis'],
-        'Université de Carthage' => ['INSAT', 'ENSTAB', 'IHEC Carthage'],
-        'Université de la Manouba' => ['ENSI', 'ISCAE', 'Faculté des Lettres de la Manouba'],
-        'Université de Tunis' => ['ESSEC Tunis', 'ENSIT', 'ISG Tunis'],
+    public const OCCUPATIONS = [
+        'Ingénieur', 'Enseignant', 'Médecin', 'Comptable', 'Commerçant', 'Fonctionnaire', 'Infirmière',
+        'Architecte', 'Avocat', 'Technicien', 'Pharmacienne', 'Chef de projet', 'Artisan',
     ];
 
-    public const FIELDS = [
-        'Génie informatique', 'Génie civil', 'Médecine', 'Pharmacie', 'Droit', 'Gestion', 'Finance',
-        'Mathématiques', 'Physique', 'Biologie', 'Lettres françaises', 'Architecture', 'Génie électrique',
+    public const COMPANIES = [
+        'Atlas Services SARL', 'Carthage Conseil', 'Médina Distribution', 'Sahel Informatique', 'Jasmin Pharma',
+        'Olivier Import-Export', 'Cap Bon Logistique', 'Djerba Tours', 'Sfax Agro', 'Hannibal Bâtiment',
     ];
 
-    public static function firstName(Gender $gender): string
+    public static function firstName(?bool $female = null): string
     {
-        return fake()->randomElement($gender === Gender::Male ? self::MALE_FIRST_NAMES : self::FEMALE_FIRST_NAMES);
+        $female ??= fake()->boolean();
+
+        return fake()->randomElement($female ? self::FEMALE_FIRST_NAMES : self::MALE_FIRST_NAMES);
+    }
+
+    public static function occupation(): string
+    {
+        return fake()->randomElement(self::OCCUPATIONS);
+    }
+
+    public static function company(): string
+    {
+        return fake()->randomElement(self::COMPANIES);
+    }
+
+    /**
+     * Matricule fiscal : 7 chiffres, une lettre de contrôle puis le code TVA (ex. 1234567A/M/000).
+     */
+    public static function taxId(): string
+    {
+        return fake()->numerify('#######').fake()->randomLetter().'/M/000';
     }
 
     public static function lastName(): string
@@ -71,22 +87,22 @@ class TunisianIdentity
         return fake()->randomElement(['0', '1']).fake()->numerify('#######');
     }
 
+    public const STREETS = [
+        'rue Ibn Khaldoun', 'avenue Habib Bourguiba', 'rue de Marseille', 'avenue de la Liberté', 'rue d\'Alger',
+        'rue Hédi Chaker', 'avenue Mohamed V', 'rue de Palestine', 'avenue Taïeb Mhiri', 'rue Farhat Hached',
+    ];
+
+    /**
+     * Adresse postale : « 14 rue Ibn Khaldoun ».
+     */
+    public static function streetAddress(): string
+    {
+        return fake()->numberBetween(1, 180).' '.fake()->randomElement(self::STREETS);
+    }
+
     public static function city(): string
     {
         return fake()->randomElement(self::CITIES);
-    }
-
-    /**
-     * @return array{university: string, field_of_study: string}
-     */
-    public static function studies(): array
-    {
-        $university = fake()->randomElement(array_keys(self::UNIVERSITIES));
-
-        return [
-            'university' => $university.' — '.fake()->randomElement(self::UNIVERSITIES[$university]),
-            'field_of_study' => fake()->randomElement(self::FIELDS),
-        ];
     }
 
     /**

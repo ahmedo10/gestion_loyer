@@ -7,23 +7,18 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Paramètre du foyer (clé / valeur), mis en cache.
+ * Paramètre de l'application (clé / valeur), mis en cache.
  */
 #[Fillable(['name', 'value'])]
 class Setting extends Model
 {
     public const DEFAULTS = [
-        'foyer_name' => 'Foyer Étudiant',
+        'business_name' => 'Gestion de loyer',
         'currency' => 'DT',
-        'default_deposit' => '200',
-        'meal_monthly_fee' => '150',
         'invoice_due_day' => '5',
         'billing_prorata' => '1',
         'billing_month_start_day' => '1',
-        'curfew_time' => '23:00',
-        'block_access_if_unpaid' => '1',
-        'unpaid_block_day' => '10',
-        'student_space_enabled' => '0',
+        'booking_due_days' => '0',
     ];
 
     private const CACHE_KEY = 'settings';

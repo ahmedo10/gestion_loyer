@@ -9,18 +9,17 @@ use App\Actions\Billing\CreateExtraInvoice;
 use App\Actions\Billing\GenerateMonthlyInvoices;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Billing\RemoveInvoiceLine;
-use App\Actions\Billing\SetStudentDiscount;
+use App\Actions\Billing\SetTenantDiscount;
 use App\Enums\DiscountType;
 use App\Enums\InvoiceLineType;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\Role;
-use App\Enums\StudentStatus;
 use App\Exceptions\BillingRuleException;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Payment;
-use App\Models\Student;
+use App\Models\Tenant;
 use App\Support\Money;
 use Closure;
 use Filament\Actions\Action;
@@ -43,11 +42,11 @@ use Illuminate\Support\Carbon;
 class BillingActions
 {
     /**
-     * Encaisser un paiement ; le résident est imposé par l'enregistrement ou choisi dans la fenêtre.
+     * Encaisser un paiement ; le locataire est imposé par l'enregistrement ou choisi dans la fenêtre.
      *
-     * @param  Closure(?Model): ?Student  $resolveStudent
+     * @param  Closure(?Model): ?Tenant  $resolveTenant
      */
-    public static function recordPayment(Closure $resolveStudent): Action
+    public static function recordPayment(Closure $resolveTenant): Action
     {
         return Action::make('recordPayment')
             ->label('Encaisser')
@@ -57,15 +56,15 @@ class BillingActions
             ->modalSubmitActionLabel('Encaisser et voir le reçu')
             ->authorize(fn (): bool => auth()->user()->can('create', Payment::class))
             ->schema(fn (?Model $record): array => [
-                Select::make('student_id')
-                    ->label('Résident')
-                    ->visible($resolveStudent($record) === null)
+                Select::make('tenant_id')
+                    ->label('Locataire')
+                    ->visible($resolveTenant($record) === null)
                     ->required()
                     ->searchable()
-                    ->getSearchResultsUsing(fn (string $search): array => self::searchStudents($search))
-                    ->getOptionLabelUsing(fn ($value): ?string => Student::find($value)?->full_name)
+                    ->getSearchResultsUsing(fn (string $search): array => self::searchTenants($search))
+                    ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel())
                     ->live()
-                    ->helperText(fn ($state): ?string => $state ? self::balanceHint(Student::find($state)) : null),
+                    ->helperText(fn ($state): ?string => $state ? self::balanceHint(Tenant::find($state)) : null),
                 Grid::make(2)->schema([
                     TextInput::make('amount')
                         ->label('Montant')
@@ -73,8 +72,8 @@ class BillingActions
                         ->minValue(0.001)
                         ->maxValue(Money::MAX_PAYMENT)
                         ->suffix(Money::currency())
-                        ->default(fn (): ?string => ($student = $resolveStudent($record)) && (float) $student->balance() > 0 ? $student->balance() : null)
-                        ->helperText(fn (): ?string => ($student = $resolveStudent($record)) ? self::balanceHint($student) : null)
+                        ->default(fn (): ?string => ($tenant = $resolveTenant($record)) && (float) $tenant->balance() > 0 ? $tenant->balance() : null)
+                        ->helperText(fn (): ?string => ($tenant = $resolveTenant($record)) ? self::balanceHint($tenant) : null)
                         ->required(),
                     Select::make('method')
                         ->label('Mode de paiement')
@@ -94,12 +93,12 @@ class BillingActions
                 ]),
                 Textarea::make('notes')->label('Remarques')->rows(2)->maxLength(255),
             ])
-            ->action(function (array $data, ?Model $record, Action $action) use ($resolveStudent): void {
-                $student = $resolveStudent($record) ?? Student::findOrFail($data['student_id']);
+            ->action(function (array $data, ?Model $record, Action $action) use ($resolveTenant): void {
+                $tenant = $resolveTenant($record) ?? Tenant::findOrFail($data['tenant_id']);
 
                 try {
                     $payment = app(RecordPayment::class)->handle(
-                        $student,
+                        $tenant,
                         $data['amount'],
                         $data['method'] instanceof PaymentMethod ? $data['method'] : PaymentMethod::from($data['method']),
                         Carbon::parse($data['paid_at']),
@@ -149,7 +148,7 @@ class BillingActions
             ->color('danger')
             ->requiresConfirmation()
             ->modalHeading('Annuler cette facture ?')
-            ->modalDescription('Les sommes déjà versées seront reportées sur les autres factures de le résident.')
+            ->modalDescription('Les sommes déjà versées seront reportées sur les autres factures du locataire.')
             ->visible(fn (Invoice $record): bool => $record->status !== InvoiceStatus::Cancelled)
             ->authorize(fn (Invoice $record): bool => auth()->user()->can('update', $record))
             ->action(function (Invoice $record, Action $action): void {
@@ -158,29 +157,29 @@ class BillingActions
     }
 
     /**
-     * Facture spécifique (frais, dégâts…) ; le résident est imposé par l'enregistrement ou choisi dans la fenêtre.
+     * Facture spécifique (frais, dégâts…) ; le locataire est imposé par l'enregistrement ou choisi dans la fenêtre.
      *
-     * @param  Closure(?Model): ?Student  $resolveStudent
+     * @param  Closure(?Model): ?Tenant  $resolveTenant
      */
-    public static function createExtraInvoice(Closure $resolveStudent): Action
+    public static function createExtraInvoice(Closure $resolveTenant): Action
     {
         return Action::make('createExtraInvoice')
             ->label('Nouvelle facture')
             ->icon('heroicon-o-document-plus')
             ->color('gray')
             ->modalHeading('Facture spécifique')
-            ->modalDescription('Hors loyer mensuel : frais de dossier, dégâts, nuits supplémentaires, blanchisserie… Elle se règle comme les loyers.')
+            ->modalDescription('Hors loyer : frais de dossier, dégâts, réparations, jours supplémentaires, carburant… Elle se règle comme les loyers.')
             ->modalSubmitActionLabel('Créer la facture')
             ->modalWidth('3xl')
             ->authorize(fn (): bool => auth()->user()->can('create', Invoice::class))
             ->schema(fn (?Model $record): array => [
-                Select::make('student_id')
-                    ->label('Résident')
-                    ->visible($resolveStudent($record) === null)
+                Select::make('tenant_id')
+                    ->label('Locataire')
+                    ->visible($resolveTenant($record) === null)
                     ->required()
                     ->searchable()
-                    ->getSearchResultsUsing(fn (string $search): array => self::searchStudents($search))
-                    ->getOptionLabelUsing(fn ($value): ?string => Student::find($value)?->full_name),
+                    ->getSearchResultsUsing(fn (string $search): array => self::searchTenants($search))
+                    ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel()),
                 Grid::make(3)->schema([
                     TextInput::make('label')->label('Intitulé')->placeholder('Frais de dossier')->required()->maxLength(150)->columnSpan(2),
                     Select::make('period')->label('Mois')->options(self::monthOptions())->default(now()->format('Y-m'))->required(),
@@ -205,17 +204,17 @@ class BillingActions
                     Textarea::make('notes')->label('Remarques')->rows(1)->maxLength(500),
                 ]),
             ])
-            ->action(function (array $data, ?Model $record, Action $action) use ($resolveStudent): void {
-                $student = $resolveStudent($record) ?? Student::findOrFail($data['student_id']);
+            ->action(function (array $data, ?Model $record, Action $action) use ($resolveTenant): void {
+                $tenant = $resolveTenant($record) ?? Tenant::findOrFail($data['tenant_id']);
 
                 self::run($action, fn () => app(CreateExtraInvoice::class)->handle(
-                    $student,
+                    $tenant,
                     $data['label'],
                     Carbon::createFromFormat('Y-m-d', $data['period'].'-01'),
                     Carbon::parse($data['due_date']),
                     array_values($data['lines']),
                     $data['notes'] ?? null,
-                ), 'Facture créée pour '.$student->full_name.'.');
+                ), 'Facture créée pour '.$tenant->full_name.'.');
             });
     }
 
@@ -228,8 +227,8 @@ class BillingActions
             ->label('Remise ou frais')
             ->icon('heroicon-o-plus-circle')
             ->color('gray')
-            ->modalHeading(fn (Invoice $record): string => 'Ajuster la facture '.$record->title.' — '.$record->student->full_name)
-            ->modalDescription(fn (Invoice $record): string => 'Montant actuel : '.Money::format($record->amount).'. Le règlement de le résident est recalculé automatiquement.')
+            ->modalHeading(fn (Invoice $record): string => 'Ajuster la facture '.$record->title.' — '.$record->tenant->full_name)
+            ->modalDescription(fn (Invoice $record): string => 'Montant actuel : '.Money::format($record->amount).'. Le règlement du locataire est recalculé automatiquement.')
             ->modalSubmitActionLabel('Ajouter')
             ->visible(fn (Invoice $record): bool => $record->status !== InvoiceStatus::Cancelled)
             ->authorize(fn (Invoice $record): bool => auth()->user()->can('update', $record))
@@ -251,7 +250,7 @@ class BillingActions
                     ->live()
                     ->visible(fn (Get $get): bool => $get('type') === InvoiceLineType::Discount->value),
                 Grid::make(2)->schema([
-                    TextInput::make('label')->label('Libellé')->placeholder('Remise fidélité, frais de clé perdue…')->required()->maxLength(150),
+                    TextInput::make('label')->label('Libellé')->placeholder('Remise fidélité, frais de clé perdue, dégâts…')->required()->maxLength(150),
                     TextInput::make('amount')
                         ->label(fn (Get $get): string => self::isPercentDiscount($get) ? 'Pourcentage' : 'Montant')
                         ->numeric()
@@ -276,24 +275,24 @@ class BillingActions
     }
 
     /**
-     * Remise permanente du résident, appliquée au loyer de chaque facture mensuelle générée ensuite.
+     * Remise permanente du locataire, appliquée au loyer de chaque facture mensuelle générée ensuite.
      *
-     * @param  Closure(Model): Student  $resolveStudent
+     * @param  Closure(Model): Tenant  $resolveTenant
      */
-    public static function setStandingDiscount(Closure $resolveStudent): Action
+    public static function setStandingDiscount(Closure $resolveTenant): Action
     {
         return Action::make('setStandingDiscount')
             ->label('Remise')
             ->icon('heroicon-o-receipt-percent')
             ->color('gray')
-            ->modalHeading(fn (Model $record): string => 'Remise permanente — '.$resolveStudent($record)->full_name)
-            ->modalDescription('Appliquée au loyer de chaque facture mensuelle générée à partir de maintenant (pas aux options ni aux factures déjà émises). Pour une facture déjà émise, utilisez « Remise ou frais » sur la facture.')
+            ->modalHeading(fn (Model $record): string => 'Remise permanente — '.$resolveTenant($record)->full_name)
+            ->modalDescription('Appliquée au loyer de chaque facture générée à partir de maintenant (pas aux charges ni aux factures déjà émises). Pour une facture déjà émise, utilisez « Remise ou frais » sur la facture.')
             ->modalSubmitActionLabel('Enregistrer')
             ->authorize(fn (): bool => auth()->user()->hasRole(Role::Manager, Role::Accountant))
             ->fillForm(fn (Model $record): array => [
-                'type' => $resolveStudent($record)->discount_type?->value ?? DiscountType::Percent->value,
-                'value' => $resolveStudent($record)->discount_value,
-                'reason' => $resolveStudent($record)->discount_reason,
+                'type' => $resolveTenant($record)->discount_type?->value ?? DiscountType::Percent->value,
+                'value' => $resolveTenant($record)->discount_value,
+                'reason' => $resolveTenant($record)->discount_reason,
             ])
             ->schema([
                 ToggleButtons::make('type')
@@ -310,18 +309,18 @@ class BillingActions
                             ->label(fn (Get $get): string => $get('type') === DiscountType::Percent->value ? 'Pourcentage' : 'Montant')
                             ->numeric()
                             ->minValue(0.001)
-                            ->maxValue(fn (Get $get): int => $get('type') === DiscountType::Percent->value ? 100 : Money::MAX_MONTHLY_FEE)
+                            ->maxValue(fn (Get $get): int => $get('type') === DiscountType::Percent->value ? 100 : Money::MAX_RENT)
                             ->suffix(fn (Get $get): string => $get('type') === DiscountType::Percent->value ? '%' : Money::currency())
                             ->required(fn (Get $get): bool => $get('type') !== 'none'),
-                        TextInput::make('reason')->label('Motif')->placeholder('Boursière, fratrie, convention…')->maxLength(150),
+                        TextInput::make('reason')->label('Motif')->placeholder('Client fidèle, convention, long bail…')->maxLength(150),
                     ]),
             ])
-            ->action(function (array $data, Model $record, Action $action) use ($resolveStudent): void {
+            ->action(function (array $data, Model $record, Action $action) use ($resolveTenant): void {
                 $type = $data['type'] === 'none' ? null : DiscountType::from($data['type']);
 
                 self::run(
                     $action,
-                    fn () => app(SetStudentDiscount::class)->handle($resolveStudent($record), $type, $data['value'] ?? null, $data['reason'] ?? null),
+                    fn () => app(SetTenantDiscount::class)->handle($resolveTenant($record), $type, $data['value'] ?? null, $data['reason'] ?? null),
                     $type === null ? 'Remise retirée.' : 'Remise enregistrée.',
                 );
             });
@@ -340,7 +339,7 @@ class BillingActions
             ->color('danger')
             ->requiresConfirmation()
             ->modalHeading(fn (InvoiceLine $record): string => 'Retirer « '.$record->label.' » ?')
-            ->modalDescription('Le montant de la facture et le règlement de le résident sont recalculés.')
+            ->modalDescription('Le montant de la facture et le règlement du locataire sont recalculés.')
             ->visible(fn (InvoiceLine $record): bool => $record->type !== InvoiceLineType::Rent && $record->invoice->status !== InvoiceStatus::Cancelled)
             ->authorize(fn (InvoiceLine $record): bool => auth()->user()->can('update', $record->invoice))
             ->action(function (InvoiceLine $record, Action $action): void {
@@ -354,7 +353,7 @@ class BillingActions
             ->label('Générer les factures')
             ->icon('heroicon-o-document-plus')
             ->modalHeading('Générer les factures du mois')
-            ->modalDescription('Crée une facture par séjour ayant occupé un lit pendant le mois. Les factures déjà émises ne sont pas modifiées.')
+            ->modalDescription('Crée le loyer du mois de chaque location longue durée en cours ce mois-là. Les factures déjà émises ne sont pas modifiées.')
             ->modalSubmitActionLabel('Générer')
             ->authorize(fn (): bool => auth()->user()->can('create', Invoice::class))
             ->schema([
@@ -388,12 +387,12 @@ class BillingActions
             ->all();
     }
 
-    private static function balanceHint(?Student $student): ?string
+    private static function balanceHint(?Tenant $tenant): ?string
     {
-        if ($student === null) {
+        if ($tenant === null) {
             return null;
         }
-        $balance = (float) $student->balance();
+        $balance = (float) $tenant->balance();
 
         return match (true) {
             $balance > 0 => 'Reste dû : '.Money::format($balance),
@@ -405,20 +404,9 @@ class BillingActions
     /**
      * @return array<int, string>
      */
-    private static function searchStudents(string $search): array
+    private static function searchTenants(string $search): array
     {
-        return Student::query()
-            ->where('status', StudentStatus::Active)
-            ->where(fn ($query) => $query
-                ->where('first_name', 'like', "%{$search}%")
-                ->orWhere('last_name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")
-                ->orWhere('reg_no', 'like', "%{$search}%"))
-            ->orderBy('last_name')
-            ->limit(20)
-            ->get()
-            ->mapWithKeys(fn (Student $student): array => [$student->id => $student->full_name.($student->email ? " ({$student->email})" : '')])
-            ->all();
+        return LeasingActions::searchTenants($search);
     }
 
     private static function run(Action $action, Closure $operation, string $successMessage): void

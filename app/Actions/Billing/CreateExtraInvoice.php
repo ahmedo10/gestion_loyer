@@ -7,14 +7,14 @@ use App\Enums\InvoiceLineType;
 use App\Exceptions\BillingRuleException;
 use App\Models\ActivityLog;
 use App\Models\Invoice;
-use App\Models\Student;
+use App\Models\Tenant;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Facture spécifique, hors loyer mensuel : frais de dossier, dégâts, nuits supplémentaires…
- * Elle n'est rattachée à aucun séjour et se règle comme les autres factures du résident.
+ * Elle n'est rattachée à aucun location et se règle comme les autres factures du locataire.
  */
 class CreateExtraInvoice
 {
@@ -25,7 +25,7 @@ class CreateExtraInvoice
      *
      * @throws BillingRuleException
      */
-    public function handle(Student $student, string $label, Carbon $period, Carbon $dueDate, array $lines, ?string $notes = null): Invoice
+    public function handle(Tenant $tenant, string $label, Carbon $period, Carbon $dueDate, array $lines, ?string $notes = null): Invoice
     {
         if (blank(trim($label))) {
             throw new BillingRuleException('Indiquez l\'intitulé de la facture.');
@@ -48,10 +48,10 @@ class CreateExtraInvoice
             throw new BillingRuleException('Le total de la facture doit être positif.');
         }
 
-        return DB::transaction(function () use ($student, $label, $period, $dueDate, $lines, $notes): Invoice {
+        return DB::transaction(function () use ($tenant, $label, $period, $dueDate, $lines, $notes): Invoice {
             $invoice = Invoice::query()->create([
-                'student_id' => $student->id,
-                'stay_id' => null,
+                'tenant_id' => $tenant->id,
+                'lease_id' => null,
                 'kind' => InvoiceKind::Extra,
                 'period' => $period->format('Y-m'),
                 'label' => trim($label),
@@ -69,7 +69,7 @@ class CreateExtraInvoice
                 ]);
             }
 
-            $this->recalculateInvoice->handle($invoice->load('student'));
+            $this->recalculateInvoice->handle($invoice->load('tenant'));
             ActivityLog::record('invoice.create', $invoice, ['label' => $invoice->label, 'amount' => $invoice->fresh()->amount]);
 
             return $invoice->fresh();

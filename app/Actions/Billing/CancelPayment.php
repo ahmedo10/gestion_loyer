@@ -2,7 +2,6 @@
 
 namespace App\Actions\Billing;
 
-use App\Actions\Access\SyncAccessRights;
 use App\Exceptions\BillingRuleException;
 use App\Models\ActivityLog;
 use App\Models\Payment;
@@ -25,7 +24,7 @@ class CancelPayment
         }
 
         DB::transaction(function () use ($payment, $reason): void {
-            $payment = Payment::query()->with('student')->lockForUpdate()->findOrFail($payment->getKey());
+            $payment = Payment::query()->with('tenant')->lockForUpdate()->findOrFail($payment->getKey());
             if ($payment->isCancelled()) {
                 throw new BillingRuleException('Ce paiement est déjà annulé.');
             }
@@ -36,9 +35,8 @@ class CancelPayment
                 'cancel_reason' => $reason,
             ]);
 
-            $this->allocatePayments->handle($payment->student);
+            $this->allocatePayments->handle($payment->tenant);
             ActivityLog::record('payment.cancel', $payment, ['reason' => $reason]);
-            DB::afterCommit(fn () => app(SyncAccessRights::class)->handle([$payment->student]));
         });
     }
 }

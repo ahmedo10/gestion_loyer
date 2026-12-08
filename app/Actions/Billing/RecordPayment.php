@@ -2,13 +2,12 @@
 
 namespace App\Actions\Billing;
 
-use App\Actions\Access\SyncAccessRights;
 use App\Enums\PaymentMethod;
 use App\Exceptions\BillingRuleException;
 use App\Models\ActivityLog;
 use App\Models\Payment;
 use App\Models\Sequence;
-use App\Models\Student;
+use App\Models\Tenant;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +23,7 @@ class RecordPayment
      * @throws BillingRuleException
      */
     public function handle(
-        Student $student,
+        Tenant $tenant,
         float|string $amount,
         PaymentMethod $method,
         Carbon $paidAt,
@@ -38,13 +37,13 @@ class RecordPayment
             throw new BillingRuleException('La date du paiement ne peut pas être dans le futur.');
         }
 
-        return DB::transaction(function () use ($student, $amount, $method, $paidAt, $reference, $notes): Payment {
+        return DB::transaction(function () use ($tenant, $amount, $method, $paidAt, $reference, $notes): Payment {
             $year = $paidAt->format('Y');
             $currentSession = \App\Models\CashRegisterSession::currentOpenSession();
 
             $payment = Payment::create([
                 'receipt_number' => sprintf('R%s-%05d', $year, Sequence::next("receipt-{$year}")),
-                'student_id' => $student->getKey(),
+                'tenant_id' => $tenant->getKey(),
                 'amount' => Money::fromMillimes(Money::toMillimes($amount)),
                 'method' => $method,
                 'reference' => $reference,
@@ -54,9 +53,8 @@ class RecordPayment
                 'notes' => $notes,
             ]);
 
-            $this->allocatePayments->handle($student);
+            $this->allocatePayments->handle($tenant);
             ActivityLog::record('payment.record', $payment, ['amount' => $payment->amount]);
-            DB::afterCommit(fn () => app(SyncAccessRights::class)->handle([$student]));
 
             return $payment;
         });

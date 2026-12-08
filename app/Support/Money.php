@@ -13,17 +13,17 @@ class Money
     /**
      * Plafonds de saisie : au-delà, il s'agit presque sûrement d'une erreur de frappe.
      */
-    public const MAX_MONTHLY_FEE = 1500;
+    public const MAX_RENT = 100000;
 
-    public const MAX_DEPOSIT = 1500;
+    public const MAX_DAILY_RATE = 20000;
 
-    public const MAX_MEAL_FEE = 600;
+    public const MAX_DEPOSIT = 300000;
 
-    public const MAX_PAYMENT = 10000;
+    public const MAX_PAYMENT = 1000000;
 
-    public const MAX_INVOICE_LINE = 10000;
+    public const MAX_INVOICE_LINE = 300000;
 
-    public const MAX_EXPENSE = 50000;
+    public const MAX_EXPENSE = 500000;
 
     public const MAX_MONTHLY_BUDGET = 100000;
 

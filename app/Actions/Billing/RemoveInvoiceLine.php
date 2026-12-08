@@ -24,7 +24,7 @@ class RemoveInvoiceLine
     public function handle(InvoiceLine $line): void
     {
         DB::transaction(function () use ($line): void {
-            $invoice = Invoice::query()->with('student')->lockForUpdate()->findOrFail($line->invoice_id);
+            $invoice = Invoice::query()->with('tenant')->lockForUpdate()->findOrFail($line->invoice_id);
             $line = $invoice->lines()->findOrFail($line->getKey());
 
             if ($invoice->status === InvoiceStatus::Cancelled) {

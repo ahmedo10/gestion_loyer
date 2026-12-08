@@ -24,7 +24,7 @@ class AddInvoiceLine
     public function handle(Invoice $invoice, InvoiceLineType $type, string $label, float|string $amount): InvoiceLine
     {
         return DB::transaction(function () use ($invoice, $type, $label, $amount): InvoiceLine {
-            $invoice = Invoice::query()->with('student')->lockForUpdate()->findOrFail($invoice->getKey());
+            $invoice = Invoice::query()->with('tenant')->lockForUpdate()->findOrFail($invoice->getKey());
             $millimes = Money::toMillimes($amount);
 
             if ($invoice->status === InvoiceStatus::Cancelled) {

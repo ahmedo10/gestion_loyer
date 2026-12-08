@@ -4,7 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
-use App\Models\Stay;
+use App\Models\Lease;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,10 +20,10 @@ class InvoiceFactory extends Factory
     public function definition(): array
     {
         return [
-            'stay_id' => Stay::factory(),
-            'student_id' => fn (array $attributes) => Stay::find($attributes['stay_id'])->student_id,
+            'lease_id' => Lease::factory(),
+            'tenant_id' => fn (array $attributes) => Lease::find($attributes['lease_id'])->tenant_id,
             'period' => now()->format('Y-m'),
-            'amount' => 250,
+            'amount' => 800,
             'paid_amount' => 0,
             'due_date' => now()->startOfMonth()->addDays(4),
             'status' => InvoiceStatus::Unpaid,

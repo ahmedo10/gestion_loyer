@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Invoices;
 use App\Enums\InvoiceKind;
 use App\Enums\InvoiceStatus;
 use App\Filament\Actions\BillingActions;
+use App\Filament\Resources\Leases\LeaseResource;
+use App\Filament\Resources\Tenants\TenantResource;
 use App\Filament\Resources\Invoices\Pages\ManageInvoices;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Filament\Resources\Invoices\RelationManagers\LinesRelationManager;
@@ -57,7 +59,7 @@ class InvoiceResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['student', 'stay.bed.room']);
+        return parent::getEloquentQuery()->with(['tenant', 'lease.property']);
     }
 
     public static function table(Table $table): Table
@@ -65,17 +67,17 @@ class InvoiceResource extends Resource
         return $table
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('period')->orderBy('id'))
             ->columns([
-                TextColumn::make('student.last_name')
-                    ->label('Résident')
-                    ->formatStateUsing(fn (Invoice $record): string => $record->student->full_name)
-                    ->description(fn (Invoice $record): ?string => $record->stay?->bed ? 'Ch. '.$record->stay->bed->room->number : null)
-                    ->url(fn (Invoice $record): string => route('filament.admin.resources.students.view', $record->student_id))
+                TextColumn::make('tenant.last_name')
+                    ->label('Locataire')
+                    ->formatStateUsing(fn (Invoice $record): string => $record->tenant->full_name)
+                    ->description(fn (Invoice $record): ?string => $record->lease?->property->reference)
+                    ->url(fn (Invoice $record): string => TenantResource::getUrl('view', ['record' => $record->tenant_id]))
                     ->weight('bold')
-                    ->searchable(['first_name', 'last_name', 'email']),
+                    ->searchable(['first_name', 'last_name', 'company_name', 'phone']),
                 TextColumn::make('period')
                     ->label('Intitulé')
                     ->formatStateUsing(fn (Invoice $record): string => $record->title)
-                    ->description(fn (Invoice $record): ?string => $record->kind === InvoiceKind::Extra ? 'Facture spécifique' : null)
+                    ->description(fn (Invoice $record): ?string => $record->kind !== InvoiceKind::Rent ? $record->kind->getLabel() : null)
                     ->sortable(),
                 TextColumn::make('amount')
                     ->label('Montant')
@@ -115,7 +117,7 @@ class InvoiceResource extends Resource
             ->recordUrl(fn (Invoice $record): string => self::getUrl('view', ['record' => $record]))
             ->recordActions([
                 BillingActions::addInvoiceLine()->iconButton()->tooltip('Remise ou frais'),
-                BillingActions::recordPayment(fn (Invoice $record) => $record->student)
+                BillingActions::recordPayment(fn (Invoice $record) => $record->tenant)
                     ->visible(fn (Invoice $record): bool => in_array($record->status, [InvoiceStatus::Unpaid, InvoiceStatus::Partial], true)),
                 BillingActions::cancelInvoice(),
             ]);
@@ -126,12 +128,16 @@ class InvoiceResource extends Resource
         return $schema
             ->columns(4)
             ->components([
-                TextEntry::make('student.full_name')
-                    ->label('Résident')
-                    ->url(fn (Invoice $record): string => route('filament.admin.resources.students.view', $record->student_id)),
+                TextEntry::make('tenant.full_name')
+                    ->label('Locataire')
+                    ->url(fn (Invoice $record): string => TenantResource::getUrl('view', ['record' => $record->tenant_id])),
                 TextEntry::make('kind')->label('Type')->badge(),
                 TextEntry::make('period')->label('Mois')->formatStateUsing(fn (Invoice $record): string => $record->period_label),
-                TextEntry::make('stay.bed.room.number')->label('Chambre')->prefix('Ch. ')->placeholder('—'),
+                TextEntry::make('lease.property.name')
+                    ->label('Bien')
+                    ->formatStateUsing(fn (Invoice $record): ?string => $record->lease?->property->displayName())
+                    ->url(fn (Invoice $record): ?string => $record->lease_id ? LeaseResource::getUrl('view', ['record' => $record->lease_id]) : null)
+                    ->placeholder('—'),
                 TextEntry::make('amount')->label('Montant')->formatStateUsing(fn ($state): string => Money::format($state))->weight('bold'),
                 TextEntry::make('paid_amount')->label('Réglé')->formatStateUsing(fn ($state): string => Money::format($state)),
                 TextEntry::make('due_date')->label('Échéance')->date('d/m/Y')->color(fn (Invoice $record): ?string => $record->isOverdue() ? 'danger' : null),

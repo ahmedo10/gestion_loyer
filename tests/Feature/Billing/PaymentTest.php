@@ -10,8 +10,8 @@ use App\Enums\PaymentMethod;
 use App\Exceptions\BillingRuleException;
 use App\Models\Invoice;
 use App\Models\Payment;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Lease;
+use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -20,7 +20,7 @@ class PaymentTest extends TestCase
 {
     use RefreshDatabase;
 
-    private Student $student;
+    private Tenant $tenant;
 
     /** @var array<int, Invoice> */
     private array $invoices;
@@ -30,17 +30,17 @@ class PaymentTest extends TestCase
         parent::setUp();
 
         $this->travelTo('2026-06-15');
-        $stay = Stay::factory()->create(['start_date' => '2026-01-01']);
-        $this->student = $stay->student;
+        $lease = Lease::factory()->create(['start_date' => '2026-01-01']);
+        $this->tenant = $lease->tenant;
         $this->invoices = [
-            Invoice::factory()->for($stay)->create(['student_id' => $this->student->id, 'period' => '2026-04', 'amount' => 10000, 'due_date' => '2026-04-05']),
-            Invoice::factory()->for($stay)->create(['student_id' => $this->student->id, 'period' => '2026-05', 'amount' => 10000, 'due_date' => '2026-05-05']),
+            Invoice::factory()->for($lease)->create(['tenant_id' => $this->tenant->id, 'period' => '2026-04', 'amount' => 10000, 'due_date' => '2026-04-05']),
+            Invoice::factory()->for($lease)->create(['tenant_id' => $this->tenant->id, 'period' => '2026-05', 'amount' => 10000, 'due_date' => '2026-05-05']),
         ];
     }
 
     private function pay(float $amount, string $at = '2026-06-10'): Payment
     {
-        return app(RecordPayment::class)->handle($this->student, $amount, PaymentMethod::Cash, Carbon::parse($at));
+        return app(RecordPayment::class)->handle($this->tenant, $amount, PaymentMethod::Cash, Carbon::parse($at));
     }
 
     public function test_a_payment_settles_the_oldest_invoice_first(): void
@@ -50,14 +50,14 @@ class PaymentTest extends TestCase
         $this->assertSame(InvoiceStatus::Paid, $this->invoices[0]->fresh()->status);
         $this->assertSame(InvoiceStatus::Partial, $this->invoices[1]->fresh()->status);
         $this->assertSame('5000.000', $this->invoices[1]->fresh()->paid_amount);
-        $this->assertSame('5000.000', $this->student->balance());
+        $this->assertSame('5000.000', $this->tenant->balance());
     }
 
     public function test_an_overpayment_becomes_an_advance(): void
     {
         $this->pay(25000);
 
-        $this->assertSame('-5000.000', $this->student->balance());
+        $this->assertSame('-5000.000', $this->tenant->balance());
         $this->assertSame(0, Invoice::query()->outstanding()->count());
     }
 
@@ -81,7 +81,7 @@ class PaymentTest extends TestCase
         $this->assertTrue($payment->fresh()->isCancelled());
         $this->assertSame('Chèque rejeté', $payment->fresh()->cancel_reason);
         $this->assertSame(InvoiceStatus::Unpaid, $this->invoices[0]->fresh()->status);
-        $this->assertSame('20000.000', $this->student->balance());
+        $this->assertSame('20000.000', $this->tenant->balance());
     }
 
     public function test_a_payment_cannot_be_cancelled_twice_or_without_a_reason(): void
@@ -107,7 +107,7 @@ class PaymentTest extends TestCase
 
         $this->assertSame(InvoiceStatus::Cancelled, $this->invoices[0]->fresh()->status);
         $this->assertSame(InvoiceStatus::Paid, $this->invoices[1]->fresh()->status);
-        $this->assertSame('0.000', $this->student->balance());
+        $this->assertSame('0.000', $this->tenant->balance());
     }
 
     public function test_invalid_amounts_and_future_dates_are_refused(): void

@@ -2,11 +2,10 @@
 
 namespace Tests\Feature\Site;
 
-use App\Enums\RoomStatus;
-use App\Models\Bed;
-use App\Models\Room;
+use App\Enums\PropertyType;
+use App\Models\Lease;
+use App\Models\Property;
 use App\Models\Setting;
-use App\Models\Stay;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -15,55 +14,49 @@ class HomePageTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_public_page_presents_the_foyer_its_rooms_and_contact(): void
+    public function test_the_public_page_presents_the_business_its_properties_and_contact(): void
     {
-        Setting::put('foyer_name', 'Atlas Foyer');
-        Setting::put('site_hero_title', 'Votre chambre à Manouba');
-        Setting::put('foyer_phone', '+216 71 600 000');
-        Setting::putList('site_services', [['title' => 'Sécurité 24 h/24', 'description' => 'Accès par badge']]);
-        $this->room(3, 280, occupied: 1);
-        $this->room(1, 650, occupied: 1);
-        $this->room(1, 400, occupied: 0, status: RoomStatus::Maintenance);
+        Setting::put('business_name', 'Atlas Location');
+        Setting::put('site_hero_title', 'Votre maison à Sousse');
+        Setting::put('business_phone', '+216 71 600 000');
+        Setting::putList('site_services', [['title' => 'Assistance 7 j/7', 'description' => 'Un interlocuteur unique']]);
+        $rented = Property::factory()->create(['name' => 'Appartement Lafayette', 'monthly_rent' => 850]);
+        Lease::factory()->for($rented)->create();
+        Property::factory()->ofType(PropertyType::Villa)->shortTerm(380)->create(['name' => 'Villa Yasmine']);
+        Property::factory()->inMaintenance()->create(['name' => 'Appartement en travaux', 'monthly_rent' => 999]);
 
         $this->get('/')
             ->assertOk()
-            ->assertSee(['Atlas Foyer', 'Votre chambre à Manouba', 'Sécurité 24 h/24', '+216 71 600 000'])
-            ->assertSee(['Chambre triple', 'Chambre individuelle', Money::format(280), Money::format(650)])
-            ->assertSee('2 place(s) disponible(s)')
-            ->assertDontSee(Money::format(400));
+            ->assertSee(['Atlas Location', 'Votre maison à Sousse', 'Assistance 7 j/7', '+216 71 600 000'])
+            ->assertSee(['Appartement Lafayette', Money::format(850).' / mois', 'Villa Yasmine', Money::format(380).' / jour'])
+            ->assertSee(['Loué actuellement', 'Libre aujourd&#039;hui', '1 bien(s) libre(s) aujourd&#039;hui'], false)
+            ->assertDontSee(['Appartement en travaux', Money::format(999)]);
     }
 
     public function test_prices_and_availability_can_be_hidden(): void
     {
         Setting::put('site_show_prices', '0');
         Setting::put('site_show_availability', '0');
-        $this->room(2, 300, occupied: 0);
+        Property::factory()->create(['name' => 'Appartement Ennasr', 'monthly_rent' => 720]);
 
         $this->get('/')
             ->assertOk()
-            ->assertSee('Chambre double')
-            ->assertDontSee(Money::format(300))
-            ->assertDontSee('place(s) libre(s)');
+            ->assertSee('Appartement Ennasr')
+            ->assertDontSee(Money::format(720))
+            ->assertDontSee('Libre aujourd');
     }
 
-    public function test_a_full_foyer_announces_its_waiting_list(): void
+    public function test_a_fully_rented_portfolio_invites_visitors_to_get_in_touch(): void
     {
-        $this->room(1, 300, occupied: 1);
+        Lease::factory()->create();
 
-        $this->get('/')->assertSee('Complet — liste d&#039;attente ouverte', false);
+        $this->get('/')->assertSee('Tout est loué');
     }
 
-    private function room(int $capacity, float $fee, int $occupied, RoomStatus $status = RoomStatus::Available): Room
+    public function test_the_disabled_site_sends_visitors_to_the_staff_login(): void
     {
-        $room = Room::factory()->create(['capacity' => $capacity, 'monthly_fee' => $fee, 'status' => $status]);
+        Setting::put('site_enabled', '0');
 
-        foreach (array_slice(range('A', 'Z'), 0, $capacity) as $index => $label) {
-            $bed = Bed::factory()->for($room)->create(['label' => $label]);
-            if ($index < $occupied) {
-                Stay::factory()->create(['bed_id' => $bed->id]);
-            }
-        }
-
-        return $room;
+        $this->get('/')->assertRedirect('/admin');
     }
 }

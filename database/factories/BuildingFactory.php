@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\BuildingGender;
 use App\Models\Building;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -19,13 +18,9 @@ class BuildingFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => 'Bâtiment '.fake()->unique()->bothify('?#'),
-            'gender' => BuildingGender::Mixed,
+            'name' => 'Résidence '.fake()->unique()->bothify('?#'),
+            'address' => TunisianIdentity::streetAddress(),
+            'city' => TunisianIdentity::city(),
         ];
-    }
-
-    public function forGender(BuildingGender $gender): static
-    {
-        return $this->state(fn (array $attributes) => ['gender' => $gender]);
     }
 }

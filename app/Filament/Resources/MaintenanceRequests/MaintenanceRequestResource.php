@@ -6,9 +6,10 @@ use App\Enums\MaintenanceCategory;
 use App\Enums\MaintenancePriority;
 use App\Filament\Actions\MaintenanceActions;
 use App\Filament\Resources\MaintenanceRequests\Pages\ManageMaintenanceRequests;
-use App\Filament\Resources\Students\StudentResource;
+use App\Filament\Resources\Tenants\TenantResource;
 use App\Models\MaintenanceRequest;
-use App\Models\Room;
+use App\Models\Property;
+use App\Models\Tenant;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
- * Pannes et réclamations : signalées par les résidents ou le personnel, suivies jusqu'à leur résolution.
+ * Pannes, réparations et réclamations sur les biens, suivies jusqu'à leur résolution.
  */
 class MaintenanceRequestResource extends Resource
 {
@@ -32,7 +33,7 @@ class MaintenanceRequestResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedWrenchScrewdriver;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Hébergement';
+    protected static string|UnitEnum|null $navigationGroup = 'Location';
 
     protected static ?int $navigationSort = 50;
 
@@ -58,7 +59,7 @@ class MaintenanceRequestResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['room.building', 'student', 'handler']);
+        return parent::getEloquentQuery()->with(['property', 'tenant', 'handler']);
     }
 
     public static function form(Schema $schema): Schema
@@ -81,15 +82,21 @@ class MaintenanceRequestResource extends Resource
                     ->options(MaintenancePriority::class)
                     ->default(MaintenancePriority::Normal)
                     ->required(),
-                Select::make('room_id')
-                    ->label('Chambre')
-                    ->placeholder('Espace commun')
-                    ->options(fn (): array => Room::query()->with('building')->orderBy('number')->get()
-                        ->mapWithKeys(fn (Room $room): array => [$room->id => $room->building->name.' · Ch. '.$room->number])
+                Select::make('property_id')
+                    ->label('Bien')
+                    ->placeholder('Général')
+                    ->options(fn (): array => Property::query()->orderBy('reference')->get()
+                        ->mapWithKeys(fn (Property $property): array => [$property->id => $property->displayName()])
                         ->all())
+                    ->searchable(),
+                Select::make('tenant_id')
+                    ->label('Signalée par')
+                    ->placeholder('Personnel')
                     ->searchable()
-                    ->helperText('Laisser vide pour un espace commun (couloir, sanitaires, cuisine…).')
-                    ->columnSpanFull(),
+                    ->getSearchResultsUsing(fn (string $search): array => Tenant::query()->search($search)->limit(20)->get()
+                        ->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $tenant->optionLabel()])
+                        ->all())
+                    ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel()),
                 Textarea::make('description')
                     ->label('Détails')
                     ->rows(3)
@@ -123,14 +130,14 @@ class MaintenanceRequestResource extends Resource
                 TextColumn::make('priority')
                     ->label('Priorité')
                     ->badge(),
-                TextColumn::make('room_id')
-                    ->label('Lieu')
+                TextColumn::make('property_id')
+                    ->label('Bien')
                     ->state(fn (MaintenanceRequest $record): string => $record->locationLabel()),
-                TextColumn::make('student.last_name')
+                TextColumn::make('tenant.last_name')
                     ->label('Signalée par')
-                    ->formatStateUsing(fn (MaintenanceRequest $record): string => $record->student->full_name)
-                    ->description(fn (MaintenanceRequest $record): ?string => $record->student?->phone)
-                    ->url(fn (MaintenanceRequest $record): ?string => $record->student_id ? StudentResource::getUrl('view', ['record' => $record->student_id]) : null)
+                    ->formatStateUsing(fn (MaintenanceRequest $record): string => $record->tenant->full_name)
+                    ->description(fn (MaintenanceRequest $record): ?string => $record->tenant?->phone)
+                    ->url(fn (MaintenanceRequest $record): ?string => $record->tenant_id ? TenantResource::getUrl('view', ['record' => $record->tenant_id]) : null)
                     ->placeholder('Personnel'),
                 TextColumn::make('status')
                     ->label('Statut')

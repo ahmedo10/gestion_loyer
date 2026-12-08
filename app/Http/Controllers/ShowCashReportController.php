@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Billing\BuildCashReport;
 use App\Enums\Role;
 use App\Models\CashRegisterSession;
-use App\Support\FoyerProfile;
+use App\Support\BusinessProfile;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -35,13 +35,13 @@ class ShowCashReportController extends Controller
 
         return view('reports.cash', [
             'report' => $report,
-            'foyerName' => FoyerProfile::name(),
-            'legalName' => FoyerProfile::legalName(),
-            'address' => FoyerProfile::fullAddress(),
-            'taxId' => FoyerProfile::value('foyer_tax_id'),
-            'tradeRegister' => FoyerProfile::value('foyer_trade_register'),
-            'phone' => FoyerProfile::value('foyer_phone'),
-            'logoUrl' => FoyerProfile::logoUrl(),
+            'businessName' => BusinessProfile::name(),
+            'legalName' => BusinessProfile::legalName(),
+            'address' => BusinessProfile::fullAddress(),
+            'taxId' => BusinessProfile::value('business_tax_id'),
+            'tradeRegister' => BusinessProfile::value('business_trade_register'),
+            'phone' => BusinessProfile::value('business_phone'),
+            'logoUrl' => BusinessProfile::logoUrl(),
             'finalAmountInWords' => (float) $finalAmount >= 0 ? Money::words($finalAmount) : 'Moins '.lcfirst(Money::words(-(float) $finalAmount)),
             'printedBy' => auth('web')->user()->name,
         ]);

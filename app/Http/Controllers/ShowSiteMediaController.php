@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\FoyerProfile;
+use App\Support\BusinessProfile;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -13,7 +13,7 @@ class ShowSiteMediaController extends Controller
 {
     public function __invoke(string $path): StreamedResponse
     {
-        abort_unless(FoyerProfile::isMediaPath($path) && Storage::disk('public')->exists($path), 404);
+        abort_unless(BusinessProfile::isMediaPath($path) && Storage::disk('public')->exists($path), 404);
 
         return Storage::disk('public')->response($path, null, [
             'Cache-Control' => 'public, max-age=604800',

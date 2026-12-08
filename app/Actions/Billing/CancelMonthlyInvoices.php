@@ -2,12 +2,11 @@
 
 namespace App\Actions\Billing;
 
-use App\Actions\Access\SyncAccessRights;
 use App\Enums\InvoiceKind;
 use App\Enums\InvoiceStatus;
 use App\Models\ActivityLog;
 use App\Models\Invoice;
-use App\Models\Student;
+use App\Models\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -40,22 +39,19 @@ class CancelMonthlyInvoices
 
             Invoice::query()->whereKey($invoices->modelKeys())->update(['status' => InvoiceStatus::Cancelled, 'paid_amount' => 0]);
 
-            $students = Student::query()->findMany($invoices->pluck('student_id')->unique())->all();
-            foreach ($students as $student) {
-                $this->allocatePayments->handle($student);
+            $tenants = Tenant::query()->findMany($invoices->pluck('tenant_id')->unique())->all();
+            foreach ($tenants as $tenant) {
+                $this->allocatePayments->handle($tenant);
             }
 
             ActivityLog::record('invoices.cancel_month', null, ['period' => $period, 'count' => $invoices->count()]);
 
-            return ['count' => $invoices->count(), 'students' => $students];
+            return ['count' => $invoices->count(), 'tenants' => $tenants];
         });
 
         if ($result === []) {
             return 0;
         }
-
-        // Un impayé annulé peut débloquer l'accès
-        app(SyncAccessRights::class)->handle($result['students']);
 
         return $result['count'];
     }

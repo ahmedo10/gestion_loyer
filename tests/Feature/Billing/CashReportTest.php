@@ -10,7 +10,7 @@ use App\Models\CashRegisterSession;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Payment;
-use App\Models\Student;
+use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,10 +38,10 @@ class CashReportTest extends TestCase
             'opening_amount' => 100,
         ]);
 
-        $student = Student::factory()->create(['first_name' => 'Amira', 'last_name' => 'Ben Salah']);
-        Payment::factory()->for($student)->create(['receipt_number' => 'R2026-00010', 'amount' => 350, 'paid_at' => '2026-10-20 09:15']);
-        Payment::factory()->for($student)->create(['receipt_number' => 'R2026-00011', 'amount' => 200, 'method' => PaymentMethod::Transfer, 'paid_at' => '2026-10-20 10:00']);
-        Payment::factory()->for($student)->create(['receipt_number' => 'R2026-00012', 'amount' => 80, 'paid_at' => '2026-10-20 11:00', 'cancelled_at' => '2026-10-20 11:05', 'cancel_reason' => 'Erreur de saisie']);
+        $tenant = Tenant::factory()->create(['first_name' => 'Amira', 'last_name' => 'Ben Salah']);
+        Payment::factory()->for($tenant)->create(['receipt_number' => 'R2026-00010', 'amount' => 350, 'paid_at' => '2026-10-20 09:15']);
+        Payment::factory()->for($tenant)->create(['receipt_number' => 'R2026-00011', 'amount' => 200, 'method' => PaymentMethod::Transfer, 'paid_at' => '2026-10-20 10:00']);
+        Payment::factory()->for($tenant)->create(['receipt_number' => 'R2026-00012', 'amount' => 80, 'paid_at' => '2026-10-20 11:00', 'cancelled_at' => '2026-10-20 11:05', 'cancel_reason' => 'Erreur de saisie']);
 
         $cleaning = ExpenseCategory::factory()->create(['name' => 'Entretien']);
         Expense::factory()->for($cleaning, 'category')->create(['amount' => 45.5, 'spent_on' => '2026-10-20', 'description' => 'Produits ménagers', 'status' => ExpenseStatus::Approved]);

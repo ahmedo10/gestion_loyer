@@ -5,7 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\Role;
 use App\Filament\Actions\BillingActions;
 use App\Filament\Resources\CashRegisterSessions\CashRegisterSessionResource;
-use App\Filament\Resources\Students\StudentResource;
+use App\Filament\Resources\Tenants\TenantResource;
 use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
 use App\Support\Money;
@@ -264,10 +264,10 @@ class CashRegister extends Page implements HasTable
                     ->weight('bold')
                     ->searchable(),
                 TextColumn::make('party')
-                    ->label('Tiers / Résidente')
+                    ->label('Tiers / locataire')
                     ->weight('semibold')
                     ->searchable()
-                    ->url(fn (CashMovement $record): ?string => $record->student_id ? StudentResource::getUrl('view', ['record' => $record->student_id]) : null),
+                    ->url(fn (CashMovement $record): ?string => $record->tenant_id ? TenantResource::getUrl('view', ['record' => $record->tenant_id]) : null),
                 TextColumn::make('label')
                     ->label('Libellé / Motif')
                     ->limit(40)

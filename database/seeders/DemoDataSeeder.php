@@ -2,65 +2,55 @@
 
 namespace Database\Seeders;
 
-use App\Actions\Access\AssignAccessIdentity;
-use App\Actions\Access\SuspendAccess;
 use App\Actions\Billing\GenerateMonthlyInvoices;
+use App\Actions\Billing\InvoiceBooking;
 use App\Actions\Billing\RecordPayment;
-use App\Actions\Housing\SyncRoomBeds;
-use App\Enums\AccessDirection;
-use App\Enums\BuildingGender;
-use App\Enums\DeviceCommandStatus;
-use App\Enums\DevicePurpose;
+use App\Actions\Leasing\CreateLease;
+use App\Actions\Leasing\EndLease;
 use App\Enums\ExpenseStatus;
-use App\Enums\Gender;
+use App\Enums\InvoiceStatus;
+use App\Enums\LeaseKind;
 use App\Enums\MaintenanceCategory;
 use App\Enums\MaintenancePriority;
 use App\Enums\MaintenanceStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\PropertyStatus;
+use App\Enums\PropertyType;
+use App\Enums\RentalMode;
 use App\Enums\Role;
-use App\Enums\StayStatus;
-use App\Models\AccessDevice;
-use App\Models\AccessIdentity;
-use App\Models\AccessLog;
-use App\Models\Bed;
 use App\Models\Building;
-use App\Models\DeviceCommand;
+use App\Models\ChargeType;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Invoice;
+use App\Models\Lease;
 use App\Models\MaintenanceRequest;
 use App\Models\Payment;
-use App\Models\Room;
+use App\Models\Property;
 use App\Models\Setting;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Tenant;
 use App\Models\User;
-use App\Support\Money;
 use Database\Factories\TunisianIdentity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Données de démonstration réalistes, d'après l'ancien logiciel : un foyer privé pour résidentes à Manouba,
- * un seul bloc de deux étages (42 chambres, 79 lits), de septembre 2025 à aujourd'hui.
+ * Données de démonstration : un propriétaire qui loue maisons, appartements, locaux et matériel,
+ * au mois ou à la journée, de janvier 2026 à aujourd'hui.
  *
  * php artisan db:seed --class=DemoDataSeeder — ne fait rien si des paiements existent déjà.
  */
 class DemoDataSeeder extends Seeder
 {
+    private const START = '2026-01-01';
+
     private User $manager;
 
     private User $accountant;
 
     private User $reception;
-
-    /**
-     * @var Collection<int, Student>
-     */
-    private Collection $students;
 
     public function run(): void
     {
@@ -74,46 +64,44 @@ class DemoDataSeeder extends Seeder
         Model::preventLazyLoading(false);
         fake()->seed(2026);
 
+        $this->call(DatabaseSeeder::class);
         $this->prepareStaffAndSettings();
-        $this->prepareBuildings();
-        $this->renameExistingStudents();
-        $this->createStays();
-        $this->createPendingRequests();
+        $properties = $this->createProperties();
+        $this->createLongTermLeases($properties);
+        $this->createShortTermRentals($properties);
         $this->billAndCollect();
-        $this->settleDepartedDebts();
-        $this->createExpenses();
+        $this->createExpenses($properties);
         $this->createMaintenanceRequests();
-        $this->createAccessData();
 
         $this->command->info(sprintf(
-            '%d résidents, %d séjours, %d factures, %d paiements, %d dépenses, %d demandes de maintenance.',
-            Student::query()->count(), Stay::query()->count(), Invoice::query()->count(),
+            '%d biens, %d locataires, %d locations, %d factures, %d paiements, %d dépenses, %d demandes de maintenance.',
+            Property::query()->count(), Tenant::query()->count(), Lease::query()->count(), Invoice::query()->count(),
             Payment::query()->count(), Expense::query()->count(), MaintenanceRequest::query()->count(),
         ));
     }
 
     private function prepareStaffAndSettings(): void
     {
-        $this->manager = $this->staff('gerant@foyer.test', 'Mohamed Ben Salah', Role::Manager);
-        $this->accountant = $this->staff('comptable@foyer.test', 'Leila Trabelsi', Role::Accountant);
-        $this->reception = $this->staff('accueil@foyer.test', 'Sami Jaziri', Role::Reception);
-        User::query()->where('email', 'admin@foyer.test')->update(['name' => 'Karim Mansouri']);
+        $this->manager = $this->staff('gerant@loyer.test', 'Mohamed Ben Salah', Role::Manager);
+        $this->accountant = $this->staff('comptable@loyer.test', 'Leila Trabelsi', Role::Accountant);
+        $this->reception = $this->staff('accueil@loyer.test', 'Sami Jaziri', Role::Reception);
 
-        Setting::put('foyer_name', 'Atlas Foyer');
         foreach ([
-            'foyer_legal_name' => 'STE Atlas Foyer', 'foyer_manager_name' => 'M. Kanane Ouadhane', 'foyer_manager_title' => 'gérant légal',
-            'foyer_address' => 'Route de Mateur km 7', 'foyer_postal_code' => '2010', 'foyer_city' => 'Manouba',
-            'foyer_phone' => '+216 71 600 000', 'foyer_email' => 'contact@atlasfoyer.tn',
-            'site_tagline' => 'Foyer privé pour résidentes à Manouba', 'site_opening_hours' => 'Accueil du lundi au samedi, 8 h – 18 h',
-            'site_about' => 'Atlas Foyer accueille les résidentes dans un bâtiment unique de deux étages, sur la route de Mateur, à quelques minutes des facultés de La Manouba.
-Chambres individuelles, doubles, triples et quadruples, cuisines et salles de bains communes entretenues chaque jour, accès sécurisé par badge.',
+            'business_name' => 'Atlas Location',
+            'business_manager_name' => 'M. Mohamed Ben Salah',
+            'business_address' => '12 rue du Lac Léman, Les Berges du Lac',
+            'business_postal_code' => '1053',
+            'business_city' => 'Tunis',
+            'business_phone' => '+216 71 960 000',
+            'business_email' => 'contact@atlas-location.test',
+            'site_opening_hours' => 'Du lundi au samedi, 9 h – 18 h',
+            'site_about' => 'Atlas Location met en location ses propres biens : appartements et maisons au mois, villas et studios pour les vacances, bureaux et locaux commerciaux, ainsi qu\'un véhicule et du matériel à la journée.
+Un seul interlocuteur du contrat à la restitution, des biens entretenus et des quittances remises à chaque paiement.',
+            'currency' => 'DT',
+            'invoice_due_day' => '5',
         ] as $name => $value) {
             Setting::put($name, $value);
         }
-        Setting::put('currency', 'DT');
-        Setting::put('default_deposit', '300');
-        Setting::put('invoice_due_day', '5');
-        Setting::put('unpaid_block_day', '10');
 
         Auth::guard('web')->setUser($this->manager);
     }
@@ -127,234 +115,215 @@ Chambres individuelles, doubles, triples et quadruples, cuisines et salles de ba
     }
 
     /**
-     * Chambres du foyer, relevées sur l'ancien logiciel : numéro => [lits, loyer mensuel d'un lit].
-     * Préfixe A : 1er étage, préfixe B : 2e étage.
+     * Le parc : clé => [type, nom, mode, loyer mensuel, tarif journalier, caution, attributs].
+     *
+     * @return array<string, Property>
      */
-    private const ROOMS = [
-        'A101' => [3, 280], 'A102' => [3, 280], 'A103' => [2, 300], 'A104' => [1, 350], 'A105' => [2, 300],
-        'A106' => [2, 300], 'A107' => [2, 300], 'A108' => [1, 400], 'A109' => [1, 350], 'A110' => [1, 400],
-        'A111' => [2, 300], 'A112' => [2, 300], 'A113' => [4, 220],
-        'B101' => [3, 280], 'B102' => [2, 450], 'B103' => [2, 400], 'B104' => [3, 280], 'B105' => [2, 400],
-        'B106' => [3, 280], 'B107' => [2, 350], 'B108' => [1, 650], 'B109' => [2, 300], 'B110' => [2, 400],
-        'B111' => [2, 400], 'B112' => [2, 300], 'B113' => [4, 300], 'B114' => [2, 300], 'B115' => [1, 400],
-        'B116' => [2, 300], 'B117' => [1, 400], 'B118' => [3, 300], 'B119' => [1, 400], 'B120' => [1, 500],
-        'B121' => [1, 550], 'B122' => [2, 300], 'B123' => [1, 550], 'B124' => [2, 300], 'B125' => [1, 550],
-        'B126' => [2, 300], 'B127' => [1, 550], 'B128' => [1, 400], 'B129' => [1, 400],
-    ];
-
-    /**
-     * Un seul bloc, réservé aux filles, sur deux étages : 42 chambres, 79 lits.
-     * Un bâtiment importé de l'ancienne application est repris et renommé.
-     */
-    private function prepareBuildings(): void
+    private function createProperties(): array
     {
-        $building = Building::query()->where('name', 'Bâtiment principal')->first()
-            ?? Building::query()->firstOrNew(['name' => 'Foyer Atlas']);
-        $building->fill(['name' => 'Foyer Atlas', 'gender' => BuildingGender::Female, 'notes' => 'Bloc unique, deux étages, réservé aux résidentes'])->save();
+        $jasmins = Building::query()->create(['name' => 'Résidence Les Jasmins', 'address' => 'Avenue Habib Bourguiba', 'city' => 'Ariana']);
+        $menzah = Building::query()->create(['name' => 'Immeuble El Menzah', 'address' => 'Rue Ibn Khaldoun', 'city' => 'Tunis']);
 
-        foreach (self::ROOMS as $number => [$capacity, $fee]) {
-            $room = Room::query()->updateOrCreate(
-                ['building_id' => $building->id, 'number' => $number],
-                ['floor' => str_starts_with($number, 'A') ? 1 : 2, 'capacity' => $capacity, 'monthly_fee' => $fee],
-            );
-            app(SyncRoomBeds::class)->handle($room);
-        }
-    }
+        $catalog = [
+            'jasmins_s1' => [PropertyType::Apartment, 'Appartement S+1 Les Jasmins', RentalMode::LongTerm, 650, 0, 1300, ['building_id' => $jasmins->id, 'floor' => 1, 'area' => 68, 'rooms_count' => 2]],
+            'jasmins_s2' => [PropertyType::Apartment, 'Appartement S+2 Les Jasmins', RentalMode::LongTerm, 850, 0, 1700, ['building_id' => $jasmins->id, 'floor' => 2, 'area' => 95, 'rooms_count' => 3]],
+            'jasmins_s3' => [PropertyType::Apartment, 'Appartement S+3 Les Jasmins', RentalMode::LongTerm, 1100, 0, 2200, ['building_id' => $jasmins->id, 'floor' => 3, 'area' => 128, 'rooms_count' => 4]],
+            'jasmins_studio' => [PropertyType::Studio, 'Studio meublé Les Jasmins', RentalMode::Both, 550, 90, 1100, ['building_id' => $jasmins->id, 'floor' => 0, 'area' => 38, 'rooms_count' => 1, 'furnished' => true]],
+            'menzah_office1' => [PropertyType::Office, 'Bureau 101 El Menzah', RentalMode::LongTerm, 900, 0, 2700, ['building_id' => $menzah->id, 'floor' => 1, 'area' => 70, 'rooms_count' => 3]],
+            'menzah_office2' => [PropertyType::Office, 'Bureau 102 El Menzah', RentalMode::LongTerm, 750, 0, 2250, ['building_id' => $menzah->id, 'floor' => 1, 'area' => 55, 'rooms_count' => 2]],
+            'menzah_shop' => [PropertyType::Shop, 'Local commercial El Menzah', RentalMode::LongTerm, 1600, 0, 4800, ['building_id' => $menzah->id, 'floor' => 0, 'area' => 85]],
+            'sousse_house' => [PropertyType::House, 'Maison S+3 avec jardin', RentalMode::LongTerm, 1200, 0, 2400, ['address' => 'Rue de la Corniche', 'city' => 'Sousse', 'area' => 160, 'rooms_count' => 4]],
+            'hammamet_villa' => [PropertyType::Villa, 'Villa avec piscine Hammamet', RentalMode::ShortTerm, 0, 380, 1000, ['address' => 'Zone touristique Yasmine', 'city' => 'Hammamet', 'area' => 240, 'rooms_count' => 5, 'furnished' => true]],
+            'marsa_studio' => [PropertyType::Studio, 'Studio vue mer La Marsa', RentalMode::ShortTerm, 0, 130, 300, ['address' => 'Corniche de La Marsa', 'city' => 'La Marsa', 'floor' => 4, 'area' => 35, 'rooms_count' => 1, 'furnished' => true]],
+            'benarous_warehouse' => [PropertyType::Warehouse, 'Dépôt zone industrielle', RentalMode::LongTerm, 1800, 0, 5400, ['address' => 'Zone industrielle', 'city' => 'Ben Arous', 'area' => 400]],
+            'mornag_land' => [PropertyType::Land, 'Terrain clôturé Mornag', RentalMode::LongTerm, 400, 0, 800, ['city' => 'Mornag', 'area' => 2500]],
+            'car' => [PropertyType::Vehicle, 'Kia Picanto automatique', RentalMode::ShortTerm, 0, 95, 500, ['identifier' => '215 TU 4821']],
+            'generator' => [PropertyType::Equipment, 'Groupe électrogène 20 kVA', RentalMode::ShortTerm, 0, 70, 400, ['identifier' => 'GE-20-0457']],
+            'manouba_apartment' => [PropertyType::Apartment, 'Appartement S+2 Manouba', RentalMode::LongTerm, 700, 0, 1400, ['address' => 'Route de Mateur', 'city' => 'Manouba', 'floor' => 1, 'area' => 90, 'rooms_count' => 3, 'status' => PropertyStatus::Maintenance, 'notes' => 'Rénovation de la cuisine en cours']],
+        ];
 
-    /**
-     * Les résidents importés de l'ancienne application reçoivent une identité tunisienne.
-     */
-    private function renameExistingStudents(): void
-    {
-        foreach (Student::query()->orderBy('id')->get() as $index => $student) {
-            [$firstName, $lastName, $email] = $index === 0
-                ? ['Ikram', 'Dhawadi', 'ikram.dhawadi@gmail.com']
-                : [$first = TunisianIdentity::firstName(Gender::Female), $last = TunisianIdentity::lastName(), TunisianIdentity::email($first, $last)];
-
-            $student->update([
-                'gender' => Gender::Female,
-                'occupation' => 'résidente',
-                'first_name' => $firstName,
-                'last_name' => $lastName,
-                'email' => $email,
-                'phone' => TunisianIdentity::phone(),
-                'national_id' => TunisianIdentity::cin(),
-                'city' => TunisianIdentity::city(),
-                'address' => fake()->buildingNumber().', rue '.fake()->randomElement(['Habib Bourguiba', 'de Marseille', 'Ibn Khaldoun', 'de la Liberté', 'Farhat Hached', 'Ali Belhouane']),
-                ...TunisianIdentity::studies(),
-                'study_year' => fake()->randomElement(['L1', 'L2', 'L3', 'M1', 'M2']),
-                'guardian_name' => TunisianIdentity::firstName(Gender::Male).' '.$lastName,
-                'guardian_relation' => 'Père',
-                'national_id_issued_on' => fake()->dateTimeBetween('-6 years', '-1 year'),
-                'national_id_issued_place' => TunisianIdentity::city(),
-                'guardian_phone' => TunisianIdentity::phone(),
+        $properties = [];
+        foreach ($catalog as $key => [$type, $name, $mode, $monthly, $daily, $deposit, $attributes]) {
+            $properties[$key] = Property::query()->create([
+                'reference' => Property::nextReference($type),
+                'name' => $name,
+                'type' => $type,
+                'rental_mode' => $mode,
+                'monthly_rent' => $monthly,
+                'daily_rate' => $daily,
+                'deposit' => $deposit,
+                'status' => PropertyStatus::Available,
+                ...$attributes,
             ]);
         }
 
-        $this->students = Student::query()->get();
+        return $properties;
     }
 
     /**
-     * Année 2025-2026 (septembre à juillet, quelques résidentes à l'année), puis rentrée 2026-2027 : le foyer est complet.
+     * Baux au mois : [bien, locataire société ?, début, fin effective ou null, durée prévue en mois].
+     *
+     * @param  array<string, Property>  $properties
      */
-    private function createStays(): void
+    private function createLongTermLeases(array $properties): void
     {
-        $beds = Bed::query()->with('room.building', 'activeStay')->where('status', 'active')->get();
-        $yearRound = collect();
+        $leases = [
+            ['jasmins_s1', false, '2026-01-01', '2026-06-30', 12],
+            ['jasmins_s1', false, '2026-08-01', null, 12],
+            ['jasmins_s2', false, '2026-01-01', null, 24],
+            ['jasmins_s3', false, '2026-03-15', null, 12],
+            ['jasmins_studio', false, '2026-01-01', '2026-05-31', 6],
+            ['menzah_office1', true, '2026-01-01', null, 36],
+            ['menzah_office2', true, '2026-04-01', null, 36],
+            ['menzah_shop', true, '2026-02-01', null, 36],
+            ['sousse_house', false, '2026-01-01', null, 12],
+            ['benarous_warehouse', true, '2026-05-01', null, 24],
+            ['mornag_land', false, '2026-01-01', '2026-09-30', 12],
+        ];
 
-        foreach ($beds as $bed) {
-            if ($bed->activeStay !== null || fake()->boolean(15)) {
-                continue;
+        $syndic = ChargeType::query()->where('name', 'Syndic')->first();
+        $parking = ChargeType::query()->where('name', 'Parking')->first();
+
+        foreach ($leases as [$key, $isCompany, $start, $end, $months]) {
+            $property = $properties[$key];
+            $lease = app(CreateLease::class)->handle($this->newTenant($isCompany), $property, [
+                'kind' => LeaseKind::LongTerm,
+                'start_date' => $start,
+                'planned_end_date' => Carbon::parse($start)->addMonths($months)->subDay(),
+                'deposit' => $property->deposit,
+                'hand_over_now' => true,
+            ]);
+
+            if ($property->building_id !== null) {
+                $lease->charges()->create(['charge_type_id' => $syndic->id, 'amount' => $syndic->default_amount, 'start_date' => $start, 'status' => 'active']);
             }
-            $student = $this->freeStudent($bed, '2025-09-01');
-            $start = Carbon::parse('2025-09-15')->addDays(fake()->numberBetween(0, 25));
-
-            if (fake()->boolean(12)) {
-                $this->stay($student, $bed, $start, null, Carbon::parse('2027-06-30'));
-                $yearRound->push($bed->id);
-
-                continue;
+            if (in_array($key, ['jasmins_s3', 'menzah_office1'], true)) {
+                $lease->charges()->create(['charge_type_id' => $parking->id, 'amount' => $parking->default_amount, 'start_date' => $start, 'status' => 'active']);
             }
 
-            $this->stay($student, $bed, $start, Carbon::parse('2026-06-15')->addDays(fake()->numberBetween(0, 30)));
+            if ($end !== null) {
+                app(EndLease::class)->handle($lease, Carbon::parse($end), $property->deposit);
+            }
         }
 
-        foreach ($beds as $bed) {
-            if ($bed->activeStay !== null || $yearRound->contains($bed->id)) {
-                continue;
-            }
-            $student = $this->freeStudent($bed, '2026-08-01', preferReturning: fake()->boolean(50));
-            $start = Carbon::parse(fake()->boolean(85) ? '2026-09-01' : '2026-09-15');
-            $this->stay($student, $bed, $start, null, Carbon::parse('2027-06-30'));
-        }
+        // Une signature à venir : le studio repasse en location au mois après la saison courte
+        app(CreateLease::class)->handle($this->newTenant(false), $properties['jasmins_studio'], [
+            'kind' => LeaseKind::LongTerm,
+            'start_date' => today()->addDays(10),
+            'planned_end_date' => today()->addDays(10)->addYear()->subDay(),
+            'deposit' => $properties['jasmins_studio']->deposit,
+        ]);
     }
 
     /**
-     * Un résident du bon genre sans séjour depuis la date donnée : un ancien résident si demandé, sinon un nouveau.
+     * Locations à la journée : des séjours successifs depuis le début de l'année, un séjour en cours et des réservations à venir.
+     *
+     * @param  array<string, Property>  $properties
      */
-    private function freeStudent(Bed $bed, string $since, bool $preferReturning = false): Student
+    private function createShortTermRentals(array $properties): void
     {
-        $gender = $bed->room->building->gender === BuildingGender::Female ? Gender::Female : Gender::Male;
+        $cleaning = ChargeType::query()->where('name', 'Ménage de fin de séjour')->first();
+        $profiles = [
+            'hammamet_villa' => [[3, 10], [4, 30], true],
+            'marsa_studio' => [[2, 7], [2, 15], true],
+            'car' => [[1, 6], [1, 10], false],
+            'generator' => [[1, 4], [3, 20], false],
+            'jasmins_studio' => [[2, 6], [3, 12], true],
+        ];
 
-        $candidates = $this->students
-            ->where('gender', $gender)
-            ->filter(fn (Student $student): bool => $student->stays()
-                ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>', $since))
-                ->whereIn('status', [StayStatus::Active, StayStatus::Ended, StayStatus::Pending])
-                ->doesntExist());
+        foreach ($profiles as $key => [[$minDays, $maxDays], [$minGap, $maxGap], $withCleaning]) {
+            $property = $properties[$key];
+            $cursor = $key === 'jasmins_studio' ? Carbon::parse('2026-06-05') : Carbon::parse(self::START)->addDays(fake()->numberBetween(3, 20));
+            $limit = $key === 'jasmins_studio' ? today()->addDays(9) : today()->addDays(45);
 
-        if ($preferReturning) {
-            $returning = $candidates->filter(fn (Student $student): bool => $student->stays()->exists());
-            if ($returning->isNotEmpty()) {
-                return $returning->random();
+            while ($cursor->lt($limit)) {
+                $days = fake()->numberBetween($minDays, $maxDays);
+                $until = $cursor->copy()->addDays($days);
+                if ($until->gt($limit)) {
+                    break;
+                }
+
+                $startsInPast = ! $cursor->isAfter(today());
+                $lease = app(CreateLease::class)->handle($this->newTenant(false), $property, [
+                    'kind' => LeaseKind::ShortTerm,
+                    'start_date' => $cursor->copy(),
+                    'planned_end_date' => $until,
+                    'deposit' => $property->deposit,
+                    'hand_over_now' => $startsInPast,
+                ]);
+
+                if ($withCleaning) {
+                    $lease->charges()->create(['charge_type_id' => $cleaning->id, 'amount' => $cleaning->default_amount, 'start_date' => $cursor->copy(), 'status' => 'active']);
+                    app(InvoiceBooking::class)->handle($lease);
+                }
+
+                if ($startsInPast && $until->lte(today())) {
+                    app(EndLease::class)->handle($lease->refresh(), $until, $property->deposit);
+                }
+
+                $cursor = $until->copy()->addDays(fake()->numberBetween($minGap, $maxGap));
             }
         }
-
-        $fresh = $candidates->filter(fn (Student $student): bool => $student->stays()->doesntExist());
-
-        return $fresh->isNotEmpty() ? $fresh->random() : $this->newStudent($gender);
     }
 
-    private function newStudent(Gender $gender): Student
+    private function newTenant(bool $isCompany): Tenant
     {
-        $firstName = TunisianIdentity::firstName($gender);
-        $lastName = TunisianIdentity::lastName();
+        $factory = Tenant::factory();
 
-        $student = Student::factory()->create([
-            'gender' => $gender,
-            'first_name' => $firstName,
-            'last_name' => $lastName,
-            'email' => TunisianIdentity::email($firstName, $lastName),
-            'guardian_name' => TunisianIdentity::firstName(Gender::Male).' '.$lastName,
-            'occupation' => 'résidente',
-            'national_id_issued_on' => fake()->dateTimeBetween('-6 years', '-1 year'),
-            'national_id_issued_place' => TunisianIdentity::city(),
+        return ($isCompany ? $factory->company() : $factory)->create([
+            'national_id_issued_on' => fake()->dateTimeBetween('-10 years', '-1 year'),
+            'national_id_issued_place' => fake()->randomElement(['Tunis', 'Ariana', 'Sousse', 'Sfax', 'Nabeul']),
+            'address' => TunisianIdentity::streetAddress(),
         ]);
-        $this->students->push($student);
-
-        return $student;
-    }
-
-    private function stay(Student $student, Bed $bed, Carbon $start, ?Carbon $end, ?Carbon $plannedEnd = null): Stay
-    {
-
-        $stay = Stay::query()->create([
-            'student_id' => $student->id,
-            'bed_id' => $bed->id,
-            'status' => $end === null ? StayStatus::Active : StayStatus::Ended,
-            'start_date' => $start,
-            'end_date' => $end,
-            'planned_end_date' => $plannedEnd ?? $end,
-            'monthly_fee' => $bed->room->monthly_fee,
-            'deposit' => $bed->room->monthly_fee,
-            'deposit_returned' => $end === null ? null : (fake()->boolean(90) ? $bed->room->monthly_fee : (float) $bed->room->monthly_fee - 50),
-            'with_meals' => false,
-            'created_by' => $this->reception->id,
-        ]);
-        $stay->forceFill(['created_at' => $start->copy()->subDays(fake()->numberBetween(3, 20))])->save();
-
-        return $stay;
-    }
-
-    private function createPendingRequests(): void
-    {
-        foreach ([Gender::Female, Gender::Female, Gender::Female] as $gender) {
-            $student = $this->newStudent($gender);
-            Stay::query()->create([
-                'student_id' => $student->id,
-                'status' => StayStatus::Pending,
-                'start_date' => '2026-10-01',
-                'planned_end_date' => '2027-06-30',
-                'monthly_fee' => 0,
-                'deposit' => 0,
-                'with_meals' => false,
-                'notes' => fake()->randomElement(['Chambre calme si possible.', 'Je préfère une chambre à deux.', 'Inscrite sur liste d\'attente : le foyer est complet.']),
-            ])->forceFill(['created_at' => now()->subDays(fake()->numberBetween(1, 6))])->save();
-        }
     }
 
     /**
-     * Factures de septembre 2025 à ce mois-ci ; la plupart payées avant le 5, quelques retards et impayés.
+     * Loyers mensuels générés depuis janvier ; la plupart réglés à temps, quelques retards et impayés.
      */
     private function billAndCollect(): void
     {
-        $month = Carbon::parse('2025-09-01');
+        $month = Carbon::parse(self::START);
         while ($month->lessThanOrEqualTo(now()->startOfMonth())) {
             app(GenerateMonthlyInvoices::class)->handle($month);
             $month->addMonth();
         }
 
-        $currentPeriod = now()->format('Y-m');
         $planned = collect();
+        $invoices = Invoice::query()
+            ->with('tenant')
+            ->where('status', '!=', InvoiceStatus::Cancelled)
+            ->where('due_date', '<=', today())
+            ->orderBy('due_date')
+            ->get();
 
-        foreach (Invoice::query()->with('student')->orderBy('period')->get() as $invoice) {
-            $monthStart = Carbon::parse($invoice->period.'-01');
-            $isCurrent = $invoice->period === $currentPeriod;
+        foreach ($invoices as $invoice) {
+            $isRecent = $invoice->due_date->gt(today()->subDays(40));
             $roll = fake()->numberBetween(1, 100);
 
-            [$day, $share] = match (true) {
-                $roll <= ($isCurrent ? 74 : 88) => [fake()->numberBetween(1, 5), 1],
-                $roll <= ($isCurrent ? 80 : 96) => [fake()->numberBetween(6, $isCurrent ? max(6, now()->day - 1) : 25), 1],
-                $roll <= ($isCurrent ? 82 : 98) => [fake()->numberBetween(1, 5), 0.5],
+            [$delay, $share] = match (true) {
+                $roll <= ($isRecent ? 72 : 86) => [fake()->numberBetween(-4, 0), 1],
+                $roll <= ($isRecent ? 80 : 95) => [fake()->numberBetween(1, 20), 1],
+                $roll <= ($isRecent ? 84 : 98) => [fake()->numberBetween(0, 5), 0.5],
                 default => [null, 0],
             };
-            if ($day === null) {
+            if ($delay === null) {
                 continue;
             }
 
+            $paidAt = $invoice->due_date->copy()->addDays($delay)->min(today());
             $planned->push([
-                'student' => $invoice->student,
-                'amount' => Money::fromMillimes((int) round(Money::toMillimes($invoice->amount) * $share)),
-                'paid_at' => $monthStart->copy()->day($day)->setTime(fake()->numberBetween(8, 17), fake()->numberBetween(0, 59)),
+                'tenant' => $invoice->tenant,
+                'amount' => round((float) $invoice->amount * $share, 3),
+                'paid_at' => $paidAt->setTime(fake()->numberBetween(9, 17), fake()->numberBetween(0, 59))->min(now()),
             ]);
         }
 
         foreach ($planned->sortBy('paid_at') as $payment) {
-            Auth::guard('web')->setUser(fake()->boolean(70) ? $this->reception : $this->accountant);
-            $method = fake()->randomElement([PaymentMethod::Cash, PaymentMethod::Cash, PaymentMethod::Cash, PaymentMethod::Transfer, PaymentMethod::Card, PaymentMethod::Cheque]);
+            Auth::guard('web')->setUser(fake()->boolean(60) ? $this->reception : $this->accountant);
+            $method = fake()->randomElement([PaymentMethod::Cash, PaymentMethod::Transfer, PaymentMethod::Transfer, PaymentMethod::Cheque, PaymentMethod::Card]);
 
             app(RecordPayment::class)->handle(
-                $payment['student'],
+                $payment['tenant'],
                 $payment['amount'],
                 $method,
                 $payment['paid_at'],
@@ -370,75 +339,51 @@ Chambres individuelles, doubles, triples et quadruples, cuisines et salles de ba
     }
 
     /**
-     * Les résidents partis ont soldé leur compte le jour du départ : seuls les résidents actuels restent en alerte.
+     * Charges du propriétaire : taxes, assurances, syndic, réparations, ménage et entretien du véhicule.
+     *
+     * @param  array<string, Property>  $properties
      */
-    private function settleDepartedDebts(): void
-    {
-        Auth::guard('web')->setUser($this->accountant);
-
-        $departed = Student::query()->withBalance()->whereDoesntHave('stays', fn ($q) => $q->where('status', StayStatus::Active))->get();
-        foreach ($departed as $student) {
-            $balance = (float) $student->balance();
-            $lastStay = $student->stays()->whereNotNull('end_date')->latest('end_date')->first();
-            if ($balance <= 0 || $lastStay === null) {
-                continue;
-            }
-
-            app(RecordPayment::class)->handle($student, $balance, PaymentMethod::Cash, $lastStay->end_date->copy()->setTime(10, 0), null, 'Régularisation au départ');
-        }
-
-        Auth::guard('web')->setUser($this->manager);
-    }
-
-    /**
-     * Charges courantes d'un foyer tunisien (STEG, SONEDE, Internet, alimentation…), validées par le gérant.
-     */
-    private function createExpenses(): void
+    private function createExpenses(array $properties): void
     {
         $categories = ExpenseCategory::query()->pluck('id', 'name');
-        foreach (['Électricité' => 1600, 'Internet' => 200, 'Alimentation' => 5500, 'Produits d\'entretien' => 350, 'Entretien et réparations' => 800, 'Salaires' => 5400] as $name => $budget) {
+        foreach (['Entretien et réparations' => 1500, 'Syndic et copropriété' => 600, 'Ménage et linge' => 500, 'Véhicules et matériel' => 400] as $name => $budget) {
             ExpenseCategory::query()->where('name', $name)->update(['monthly_budget' => $budget]);
         }
 
-        $month = Carbon::parse('2025-09-01');
+        $month = Carbon::parse(self::START);
         while ($month->lessThanOrEqualTo(now()->startOfMonth())) {
-            $winter = in_array($month->month, [11, 12, 1, 2, 3], true);
-            $summer = in_array($month->month, [7, 8], true);
-
-            $this->expense($categories['Électricité'], $month, fake()->randomFloat(3, $winter ? 1300 : 800, $winter ? 1750 : 1250), 'STEG', 'Facture d\'électricité');
-            $this->expense($categories['Internet'], $month, 189, 'Topnet', 'Abonnement fibre 100 Mbps');
-            $this->expense($categories['Salaires'], $month, 5400, null, 'Salaires : 2 agents d\'entretien, 1 gardien de nuit');
-            $this->expense($categories['Produits d\'entretien'], $month, fake()->randomFloat(3, 160, 330), fake()->randomElement(['Monoprix', 'Magasin Général', 'Aziza']), 'Produits d\'entretien et d\'hygiène');
-            if (! $summer) {
-                $this->expense($categories['Alimentation'], $month, fake()->randomFloat(3, 3800, 5600), fake()->randomElement(['Marché de gros de Bir El Kassaa', 'Carrefour La Marsa']), 'Denrées pour la restauration');
+            $this->expense($categories['Syndic et copropriété'], $month, 320, 'Syndic Les Jasmins', 'Charges de copropriété', $properties['jasmins_s2']);
+            $this->expense($categories['Syndic et copropriété'], $month, 210, 'Syndic El Menzah', 'Charges de copropriété', $properties['menzah_shop']);
+            $this->expense($categories['Ménage et linge'], $month, fake()->randomFloat(3, 180, in_array($month->month, [6, 7, 8], true) ? 650 : 320), 'Pressing Yasmine', 'Ménage et linge des locations courtes', $properties['hammamet_villa']);
+            $this->expense($categories['Frais bancaires'], $month, 18.5, 'Banque', 'Frais de tenue de compte');
+            if (fake()->boolean(60)) {
+                $key = fake()->randomElement(array_keys($properties));
+                $this->expense($categories['Entretien et réparations'], $month, fake()->randomFloat(3, 80, 1200), fake()->randomElement(['Plomberie Ben Amor', 'Électricité Jebali', 'Peinture El Fath', 'Clim Service']), fake()->randomElement(['Remplacement de robinetterie', 'Réparation du chauffe-eau', 'Peinture après départ du locataire', 'Entretien de la climatisation', 'Changement de serrure']), $properties[$key]);
             }
-            if ($month->month % 3 === 0) {
-                $this->expense($categories['Eau'], $month, fake()->randomFloat(3, 420, 690), 'SONEDE', 'Facture d\'eau du trimestre');
-            }
-            if ($winter) {
-                $this->expense($categories['Gaz'], $month, fake()->randomFloat(3, 280, 560), 'STEG', 'Gaz de ville');
-            }
-            if (fake()->boolean(55)) {
-                $this->expense($categories['Entretien et réparations'], $month, fake()->randomFloat(3, 60, 950), fake()->randomElement(['Plomberie Ben Amor', 'Électricité Jebali', 'Menuiserie El Fath']), fake()->randomElement(['Remplacement de robinetterie', 'Réparation de l\'éclairage du couloir', 'Réparation de portes et serrures', 'Chauffe-eau du 2e étage']));
-            }
-            if (fake()->boolean(30)) {
-                $this->expense($categories['Fournitures'], $month, fake()->randomFloat(3, 45, 240), 'Librairie Al Kitab', 'Fournitures de bureau et registres');
+            if ($month->month % 2 === 0) {
+                $this->expense($categories['Véhicules et matériel'], $month, fake()->randomFloat(3, 90, 380), 'Garage Mourad', 'Vidange et entretien', $properties['car']);
             }
             $month->addMonth();
         }
 
+        $this->expense($categories['Taxes et impôts'], Carbon::parse('2026-03-01'), 1240, 'Recette des finances', 'Taxe sur les immeubles bâtis');
+        $this->expense($categories['Assurances'], Carbon::parse('2026-01-01'), 2150, 'Assurances Salim', 'Assurance multirisque des biens');
+        $this->expense($categories['Assurances'], Carbon::parse('2026-01-01'), 980, 'Assurances Salim', 'Assurance tous risques du véhicule', $properties['car']);
+        $this->expense($categories['Entretien et réparations'], Carbon::parse('2026-11-01'), 6800, 'Menuiserie Hannibal', 'Rénovation de la cuisine', $properties['manouba_apartment']);
+
         // Ce mois-ci : quelques dépenses attendent la validation du gérant, une a été refusée
-        Expense::query()->whereBetween('spent_on', [now()->startOfMonth(), now()])->latest('spent_on')->limit(3)
+        Expense::query()->whereBetween('spent_on', [now()->startOfMonth(), now()])->latest('spent_on')->limit(2)
             ->update(['status' => ExpenseStatus::Pending, 'reviewed_by' => null, 'reviewed_at' => null]);
-        $this->expense($categories['Divers'], now()->subDays(12), 95, 'Café du coin', 'Collation réunion', ExpenseStatus::Rejected, 'Dépense personnelle, non prise en charge');
+        $this->expense($categories['Divers'], now()->subDays(6), 75, 'Café du coin', 'Collation', null, ExpenseStatus::Rejected, 'Dépense personnelle, non prise en charge');
     }
 
-    private function expense(int $categoryId, Carbon $month, float $amount, ?string $supplier, string $description, ExpenseStatus $status = ExpenseStatus::Approved, ?string $rejection = null): void
+    private function expense(int $categoryId, Carbon $month, float $amount, ?string $supplier, string $description, ?Property $property = null, ExpenseStatus $status = ExpenseStatus::Approved, ?string $rejection = null): void
     {
         $spentOn = $month->copy()->day(min(now()->isSameMonth($month) ? now()->day : 28, fake()->numberBetween(2, 26)));
 
         $expense = Expense::query()->create([
             'expense_category_id' => $categoryId,
+            'property_id' => $property?->id,
             'amount' => $amount,
             'spent_on' => $spentOn,
             'supplier' => $supplier,
@@ -455,133 +400,45 @@ Chambres individuelles, doubles, triples et quadruples, cuisines et salles de ba
     private function createMaintenanceRequests(): void
     {
         $issues = [
-            [MaintenanceCategory::Plumbing, 'Le robinet de la douche fuit', 'Joint et flexible remplacés'],
-            [MaintenanceCategory::Electricity, 'Prise électrique hors service', 'Prise remplacée'],
-            [MaintenanceCategory::Heating, 'Le climatiseur ne refroidit plus', 'Recharge de gaz effectuée'],
-            [MaintenanceCategory::Locks, 'La serrure de la porte se bloque', 'Cylindre changé'],
-            [MaintenanceCategory::Internet, 'Pas de Wi-Fi dans la chambre', 'Répéteur installé dans le couloir'],
-            [MaintenanceCategory::Furniture, 'Lit cassé (latte)', 'Lattes remplacées'],
-            [MaintenanceCategory::Plumbing, 'Chasse d\'eau qui coule en continu', 'Mécanisme remplacé'],
-            [MaintenanceCategory::Electricity, 'Ampoule du plafonnier grillée', 'Ampoule LED posée'],
-            [MaintenanceCategory::Cleaning, 'Moisissures au plafond de la salle d\'eau', 'Traitement anti-humidité et peinture'],
-            [MaintenanceCategory::Heating, 'Radiateur froid', 'Purge du radiateur'],
+            [MaintenanceCategory::Plumbing, 'Fuite sous l\'évier de la cuisine', 'Siphon et joints remplacés'],
+            [MaintenanceCategory::Electricity, 'Disjoncteur qui saute', 'Prise défectueuse remplacée'],
+            [MaintenanceCategory::Heating, 'Climatiseur en panne', 'Recharge de gaz effectuée'],
+            [MaintenanceCategory::Locks, 'Serrure de la porte d\'entrée bloquée', 'Cylindre changé'],
+            [MaintenanceCategory::Mechanical, 'Voyant moteur allumé', 'Capteur remplacé au garage'],
+            [MaintenanceCategory::Plumbing, 'Chauffe-eau sans eau chaude', 'Résistance remplacée'],
+            [MaintenanceCategory::Furniture, 'Store de la baie vitrée cassé', 'Store réparé'],
         ];
 
-        $stays = Stay::query()->whereIn('status', [StayStatus::Active, StayStatus::Ended])->whereNotNull('bed_id')->with('bed')->get();
+        $leases = Lease::query()->whereNotNull('start_date')->where('start_date', '<=', today()->subDays(15))->whereIn('status', ['active', 'ended'])->get();
         foreach ($issues as [$category, $title, $note]) {
-            $stay = $stays->random();
-            $reportedAt = $stay->start_date->copy()->addDays(fake()->numberBetween(10, 90))->setTime(fake()->numberBetween(8, 22), 0);
-            if ($reportedAt->isFuture() || ($stay->end_date && $reportedAt->greaterThan($stay->end_date))) {
-                $reportedAt = $stay->start_date->copy()->addDays(5);
-            }
-            $this->maintenance($stay, $category, $title, MaintenanceStatus::Resolved, $reportedAt, $note);
+            $lease = $category === MaintenanceCategory::Mechanical
+                ? $leases->where('property_id', Property::query()->where('type', PropertyType::Vehicle)->value('id'))->random()
+                : $leases->random();
+            $reportedAt = $lease->start_date->copy()->addDays(fake()->numberBetween(1, 10))->min(today()->subDays(5))->setTime(fake()->numberBetween(8, 20), 0);
+            $this->maintenance($lease, $category, $title, MaintenanceStatus::Resolved, $reportedAt, $note);
         }
 
-        $current = Stay::query()->where('status', StayStatus::Active)->with('bed')->get();
-        $this->maintenance($current->random(), MaintenanceCategory::Plumbing, 'Fuite d\'eau sous le lavabo', MaintenanceStatus::Open, now()->subHours(5), null, MaintenancePriority::Urgent);
-        $this->maintenance($current->random(), MaintenanceCategory::Furniture, 'Armoire : porte décrochée', MaintenanceStatus::Open, now()->subDays(2));
-        $this->maintenance($current->random(), MaintenanceCategory::Electricity, 'Le néon du bureau clignote', MaintenanceStatus::InProgress, now()->subDays(3));
-        $this->maintenance($current->random(), MaintenanceCategory::Other, 'Demande de changement de chambre', MaintenanceStatus::Rejected, now()->subDays(8), 'Ce n\'est pas une panne : adressez-vous à l\'accueil');
+        $current = Lease::query()->active()->get();
+        $this->maintenance($current->random(), MaintenanceCategory::Plumbing, 'Dégât des eaux au plafond de la salle de bains', MaintenanceStatus::Open, now()->subHours(6), null, MaintenancePriority::Urgent);
+        $this->maintenance($current->random(), MaintenanceCategory::Electricity, 'Éclairage de la cage d\'escalier en panne', MaintenanceStatus::InProgress, now()->subDays(2));
+        $this->maintenance($current->random(), MaintenanceCategory::Other, 'Demande de repeindre le salon', MaintenanceStatus::Rejected, now()->subDays(9), 'À la charge du locataire selon le contrat');
     }
 
-    private function maintenance(Stay $stay, MaintenanceCategory $category, string $title, MaintenanceStatus $status, Carbon $reportedAt, ?string $note = null, MaintenancePriority $priority = MaintenancePriority::Normal): void
+    private function maintenance(Lease $lease, MaintenanceCategory $category, string $title, MaintenanceStatus $status, Carbon $reportedAt, ?string $note = null, MaintenancePriority $priority = MaintenancePriority::Normal): void
     {
         $closed = in_array($status, [MaintenanceStatus::Resolved, MaintenanceStatus::Rejected], true);
 
         $request = MaintenanceRequest::query()->create([
-            'student_id' => $stay->student_id,
-            'room_id' => $stay->bed->room_id,
+            'tenant_id' => $lease->tenant_id,
+            'property_id' => $lease->property_id,
             'category' => $category,
             'priority' => $priority,
             'title' => $title,
             'status' => $status,
             'handled_by' => $status === MaintenanceStatus::Open ? null : $this->reception->id,
             'resolution_note' => $note,
-            'resolved_at' => $closed ? $reportedAt->copy()->addDays(fake()->numberBetween(1, 4)) : null,
+            'resolved_at' => $closed ? $reportedAt->copy()->addDays(fake()->numberBetween(1, 4))->min(now()) : null,
         ]);
         $request->forceFill(['created_at' => $reportedAt, 'updated_at' => $reportedAt])->save();
-    }
-
-    /**
-     * Trois pointeuses, un ID pointeuse par résident, deux semaines de passages (sorties le matin, retours le soir).
-     */
-    private function createAccessData(): void
-    {
-        Auth::guard('web')->setUser($this->reception);
-
-        $gate = AccessDevice::query()->firstOrCreate(['serial_number' => 'CQZ7232960101'], [
-            'name' => 'Portail principal', 'location' => 'Entrée du foyer', 'purpose' => DevicePurpose::Both,
-            'ip_address' => '192.168.1.201', 'last_seen_at' => now()->subSeconds(20), 'is_active' => true,
-        ]);
-        $blockB = AccessDevice::query()->firstOrCreate(['serial_number' => 'CQZ7232960102'], [
-            'name' => 'Porte des étages', 'location' => 'Accès aux chambres (1er et 2e étage)', 'purpose' => DevicePurpose::Access,
-            'direction' => AccessDirection::In, 'ip_address' => '192.168.1.202', 'last_seen_at' => now()->subSeconds(35), 'is_active' => true,
-        ]);
-        AccessDevice::query()->firstOrCreate(['serial_number' => 'BOCK203460088'], [
-            'name' => 'Pointeuse du personnel', 'location' => 'Bureau de l\'accueil', 'purpose' => DevicePurpose::Attendance,
-            'ip_address' => '192.168.1.210', 'last_seen_at' => now()->subHours(3), 'is_active' => true,
-        ]);
-
-        $residents = Student::query()
-            ->whereHas('stays', fn ($q) => $q->where('status', StayStatus::Active))
-            ->with('activeStay.bed.room.building')
-            ->orderBy('last_name')
-            ->get();
-
-        foreach ($residents as $student) {
-            app(AssignAccessIdentity::class)->handle($student, cardNumber: fake()->boolean(60) ? fake()->numerify('00########') : null);
-        }
-        app(SuspendAccess::class)->handle($residents->random(), 'Badge perdu, nouveau badge commandé');
-
-        // Les pointeuses ont déjà récupéré et exécuté les commandes
-        DeviceCommand::query()->update(['status' => DeviceCommandStatus::Done, 'return_code' => '0', 'sent_at' => now()->subMinutes(2), 'completed_at' => now()->subMinute()]);
-        AccessIdentity::query()->update(['synced_at' => now()->subMinute()]);
-
-        $identities = AccessIdentity::query()->get()->keyBy('holder_id');
-        $blockDay = now()->startOfMonth()->day(Invoice::blockDay());
-        $rows = [];
-
-        foreach ($residents as $student) {
-            $identity = $identities->get($student->id);
-            $isGirl = $student->activeStay->bed->room->building->gender === BuildingGender::Female;
-            $blocked = $student->invoices()->toBlock()->exists() || ! $identity->is_enabled;
-
-            for ($day = now()->subDays(13)->startOfDay(); $day->lessThanOrEqualTo(today()); $day->addDay()) {
-                if ($day->lessThan($student->activeStay->start_date) || ($blocked && $day->greaterThanOrEqualTo($blockDay)) || ($day->isWeekend() && fake()->boolean(45))) {
-                    continue;
-                }
-
-                $out = $day->copy()->setTime(fake()->numberBetween(7, 10), fake()->numberBetween(0, 59), fake()->numberBetween(0, 59));
-                $late = fake()->boolean(7);
-                $in = $late
-                    ? $day->copy()->setTime(23, fake()->numberBetween(5, 59), fake()->numberBetween(0, 59))
-                    : $day->copy()->setTime(fake()->numberBetween(16, 22), fake()->numberBetween(0, 59), fake()->numberBetween(0, 59));
-
-                foreach ([[$out, AccessDirection::Out, $gate], [$in, AccessDirection::In, $isGirl && fake()->boolean(60) ? $blockB : $gate]] as [$at, $direction, $device]) {
-                    if ($at->isFuture()) {
-                        continue;
-                    }
-                    $rows[] = [
-                        'access_device_id' => $device->id,
-                        'pin' => $identity->pin,
-                        'holder_type' => $student->getMorphClass(),
-                        'holder_id' => $student->id,
-                        'direction' => $direction->value,
-                        'verify_mode' => $identity->card_number && fake()->boolean(50) ? 'Badge' : 'Empreinte',
-                        'granted' => true,
-                        'occurred_at' => $at->toDateTimeString(),
-                        'source' => 'device',
-                        'created_at' => $at->toDateTimeString(),
-                        'updated_at' => $at->toDateTimeString(),
-                    ];
-                }
-            }
-        }
-
-        foreach (array_chunk($rows, 500) as $chunk) {
-            AccessLog::query()->insert($chunk);
-        }
-
-        Auth::guard('web')->setUser($this->manager);
     }
 }

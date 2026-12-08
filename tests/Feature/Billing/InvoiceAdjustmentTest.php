@@ -16,13 +16,13 @@ use App\Filament\Pages\ManageSettings;
 use App\Filament\Resources\Invoices\Pages\ManageInvoices;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Filament\Resources\Invoices\RelationManagers\LinesRelationManager;
-use App\Filament\Resources\Students\Pages\ViewStudent;
-use App\Filament\Resources\Students\RelationManagers\InvoicesRelationManager;
+use App\Filament\Resources\Tenants\Pages\ViewTenant;
+use App\Filament\Resources\Tenants\RelationManagers\InvoicesRelationManager;
 use App\Models\ActivityLog;
 use App\Models\Invoice;
 use App\Models\Setting;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Lease;
+use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,7 +53,7 @@ class InvoiceAdjustmentTest extends TestCase
         $this->assertSame('250.000', $invoice->amount);
         $this->assertSame(InvoiceStatus::Paid, $invoice->status);
         $this->assertSame(['rent', 'discount'], $invoice->lines->pluck('type.value')->all());
-        $this->assertSame('-30.000', $invoice->student->balance());
+        $this->assertSame('-30.000', $invoice->tenant->balance());
         $this->assertTrue(ActivityLog::query()->where('action', 'invoice.adjust')->exists());
     }
 
@@ -96,39 +96,39 @@ class InvoiceAdjustmentTest extends TestCase
         app(RemoveInvoiceLine::class)->handle($invoice->lines()->where('type', InvoiceLineType::Rent)->sole());
     }
 
-    public function test_a_specific_invoice_is_created_without_stay_and_settled_like_rent(): void
+    public function test_a_specific_invoice_is_created_without_lease_and_settled_like_rent(): void
     {
-        $student = Student::factory()->create();
-        app(RecordPayment::class)->handle($student, 50, PaymentMethod::Cash, now());
+        $tenant = Tenant::factory()->create();
+        app(RecordPayment::class)->handle($tenant, 50, PaymentMethod::Cash, now());
 
-        $invoice = app(CreateExtraInvoice::class)->handle($student, 'Dégâts chambre A101', Carbon::parse('2026-10-01'), Carbon::parse('2026-10-22'), [
+        $invoice = app(CreateExtraInvoice::class)->handle($tenant, 'Dégâts appartement APP-0001', Carbon::parse('2026-10-01'), Carbon::parse('2026-10-22'), [
             ['type' => 'fee', 'label' => 'Remplacement de la porte d\'armoire', 'amount' => 90],
             ['type' => 'discount', 'label' => 'Prise en charge partielle', 'amount' => 20],
         ]);
 
         $this->assertSame(InvoiceKind::Extra, $invoice->kind);
-        $this->assertNull($invoice->stay_id);
+        $this->assertNull($invoice->lease_id);
         $this->assertSame('70.000', $invoice->amount);
         $this->assertSame('50.000', $invoice->paid_amount);
         $this->assertSame(InvoiceStatus::Partial, $invoice->status);
-        $this->assertSame('Dégâts chambre A101 · Octobre 2026', $invoice->title);
+        $this->assertSame('Dégâts appartement APP-0001 · Octobre 2026', $invoice->title);
     }
 
     public function test_screens_create_view_and_adjust_invoices(): void
     {
-        $student = Student::factory()->create();
+        $tenant = Tenant::factory()->create();
         $rent = Invoice::factory()->create(['amount' => 280]);
 
         Livewire::test(ManageInvoices::class)
             ->callAction('createExtraInvoice', data: [
-                'student_id' => $student->id,
+                'tenant_id' => $tenant->id,
                 'label' => 'Frais de dossier',
                 'period' => '2026-10',
                 'lines' => [['type' => 'fee', 'label' => 'Dossier 2026-2027', 'amount' => 25]],
                 'due_date' => '2026-10-22',
             ])
             ->assertHasNoActionErrors()
-            ->assertNotified('Facture créée pour '.$student->full_name.'.');
+            ->assertNotified('Facture créée pour '.$tenant->full_name.'.');
 
         $this->assertSame('25.000', Invoice::query()->where('kind', InvoiceKind::Extra)->sole()->amount);
 
@@ -149,20 +149,20 @@ class InvoiceAdjustmentTest extends TestCase
         $this->assertSame('280.000', $rent->fresh()->amount);
     }
 
-    public function test_a_specific_invoice_is_created_from_the_student_file(): void
+    public function test_a_specific_invoice_is_created_from_the_tenant_file(): void
     {
-        $student = Student::factory()->create();
+        $tenant = Tenant::factory()->create();
 
-        Livewire::test(InvoicesRelationManager::class, ['ownerRecord' => $student, 'pageClass' => ViewStudent::class])
+        Livewire::test(InvoicesRelationManager::class, ['ownerRecord' => $tenant, 'pageClass' => ViewTenant::class])
             ->callAction(TestAction::make('createExtraInvoice')->table(), data: [
                 'label' => 'Nuits supplémentaires',
                 'period' => '2026-10',
-                'lines' => [['type' => 'fee', 'label' => '3 nuits en juillet', 'amount' => 30]],
+                'lines' => [['type' => 'fee', 'label' => 'Remise en état de la peinture', 'amount' => 30]],
                 'due_date' => '2026-10-22',
             ])
-            ->assertNotified('Facture créée pour '.$student->full_name.'.');
+            ->assertNotified('Facture créée pour '.$tenant->full_name.'.');
 
-        $this->assertSame('30.000', $student->invoices()->sole()->amount);
+        $this->assertSame('30.000', $tenant->invoices()->sole()->amount);
     }
 
     public function test_reception_cannot_adjust_or_create_invoices(): void
@@ -192,8 +192,8 @@ class InvoiceAdjustmentTest extends TestCase
 
     private function paidInvoice(float $amount): Invoice
     {
-        $invoice = Invoice::factory()->for(Stay::factory()->create())->create(['amount' => $amount, 'period' => '2026-10']);
-        app(RecordPayment::class)->handle($invoice->student, $amount, PaymentMethod::Cash, now());
+        $invoice = Invoice::factory()->for(Lease::factory()->create())->create(['amount' => $amount, 'period' => '2026-10']);
+        app(RecordPayment::class)->handle($invoice->tenant, $amount, PaymentMethod::Cash, now());
 
         return $invoice->fresh();
     }

@@ -92,11 +92,11 @@ class ManageContract extends Page
                 Section::make('Mise en page')
                     ->columnSpan(1)
                     ->schema([
-                        TextInput::make('contract_city')->label('Ville de signature')->helperText('Vide : la ville du foyer.')->maxLength(100),
+                        TextInput::make('contract_city')->label('Ville de signature')->helperText('Vide : la ville du bailleur.')->maxLength(100),
                         TextInput::make('contract_owner_label')->label('Signature de gauche')->required()->maxLength(60),
                         TextInput::make('contract_tenant_label')->label('Signature de droite')->required()->maxLength(60),
                         Toggle::make('contract_show_logo')->label('Afficher le logo'),
-                        Textarea::make('contract_footer')->label('Pied de page')->helperText('Vide : coordonnées et matricule fiscal du foyer.')->rows(3)->maxLength(500),
+                        Textarea::make('contract_footer')->label('Pied de page')->helperText('Vide : coordonnées et matricule fiscal du bailleur.')->rows(3)->maxLength(500),
                         Section::make('Variables disponibles')
                             ->description('À écrire avec les accolades, par exemple {locataire.nom}. Une variable vide s\'imprime en pointillés.')
                             ->collapsible()

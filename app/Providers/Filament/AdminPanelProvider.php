@@ -3,7 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Models\Setting;
-use App\Support\FoyerProfile;
+use App\Support\BusinessProfile;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -31,16 +31,15 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->brandName(fn (): string => Setting::valueOf('foyer_name'))
-            ->favicon(fn (): ?string => FoyerProfile::logoUrl())
+            ->brandName(fn (): string => Setting::valueOf('business_name'))
+            ->favicon(fn (): ?string => BusinessProfile::logoUrl())
             ->colors([
                 'primary' => Color::Blue,
                 'gray' => Color::Slate,
             ])
             ->navigationGroups([
-                NavigationGroup::make('Hébergement'),
+                NavigationGroup::make('Location'),
                 NavigationGroup::make('Finances'),
-                NavigationGroup::make('Contrôle d\'accès'),
                 NavigationGroup::make('Administration'),
             ])
             ->spa()

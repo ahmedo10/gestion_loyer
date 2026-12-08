@@ -12,8 +12,7 @@ use App\Enums\MaintenanceStatus;
 use App\Enums\Role;
 use App\Exceptions\MaintenanceRuleException;
 use App\Models\MaintenanceRequest;
-use App\Models\Stay;
-use App\Models\Student;
+use App\Models\Lease;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -30,42 +29,32 @@ class MaintenanceWorkflowTest extends TestCase
         return ['title' => $title, 'category' => MaintenanceCategory::Plumbing];
     }
 
-    public function test_a_housed_student_reports_an_issue_in_their_own_room(): void
+    public function test_an_issue_is_reported_on_a_property_for_its_tenant(): void
     {
-        $stay = Stay::factory()->create();
+        $lease = Lease::factory()->create();
 
-        $request = app(ReportIssue::class)->handle($this->details(), $stay->student);
+        $request = app(ReportIssue::class)->handle($this->details(), $lease->property, $lease->tenant);
 
-        $this->assertSame($stay->bed->room_id, $request->room_id);
-        $this->assertSame($stay->student_id, $request->student_id);
+        $this->assertSame($lease->property_id, $request->property_id);
+        $this->assertSame($lease->tenant_id, $request->tenant_id);
         $this->assertSame(MaintenanceStatus::Open, $request->status);
         $this->assertSame(MaintenancePriority::Normal, $request->priority);
+        $this->assertSame($lease->property->displayName(), $request->locationLabel());
     }
 
-    public function test_a_student_without_a_bed_cannot_report(): void
+    public function test_a_report_needs_a_title(): void
     {
         $this->expectException(MaintenanceRuleException::class);
 
-        app(ReportIssue::class)->handle($this->details(), Student::factory()->create());
+        app(ReportIssue::class)->handle($this->details('   '));
     }
 
-    public function test_a_student_is_limited_to_three_unresolved_reports(): void
+    public function test_staff_can_report_a_general_issue(): void
     {
-        $stay = Stay::factory()->create();
-        foreach (range(1, ReportIssue::MAX_UNRESOLVED_PER_STUDENT) as $index) {
-            app(ReportIssue::class)->handle($this->details("Problème {$index}"), $stay->student);
-        }
+        $request = app(ReportIssue::class)->handle($this->details('Portail de la résidence bloqué'));
 
-        $this->expectException(MaintenanceRuleException::class);
-        app(ReportIssue::class)->handle($this->details('Un de trop'), $stay->student);
-    }
-
-    public function test_staff_can_report_an_issue_in_a_common_area(): void
-    {
-        $request = app(ReportIssue::class)->handle($this->details('Lumière du couloir'));
-
-        $this->assertNull($request->room_id);
-        $this->assertSame('Espace commun', $request->locationLabel());
+        $this->assertNull($request->property_id);
+        $this->assertSame('Général', $request->locationLabel());
     }
 
     public function test_a_request_is_taken_in_charge_then_resolved_with_a_note(): void

@@ -15,6 +15,6 @@ class PreviewContractController extends Controller
     {
         abort_unless(auth('web')->user()?->hasRole(Role::Manager), 403);
 
-        return ShowContractController::contractView(ContractTemplate::sampleStay(), isPreview: true);
+        return ShowContractController::contractView(ContractTemplate::sampleLease(), isPreview: true);
     }
 }

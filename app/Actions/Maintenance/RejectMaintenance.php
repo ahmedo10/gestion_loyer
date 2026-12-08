@@ -9,7 +9,7 @@ use App\Models\MaintenanceRequest;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Rejette une demande (doublon, hors du ressort du foyer…) ; le motif est visible par le résident.
+ * Rejette une demande (doublon, hors de votre ressort…) ; le motif est conservé.
  */
 class RejectMaintenance
 {

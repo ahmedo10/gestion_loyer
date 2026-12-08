@@ -9,7 +9,7 @@ use App\Models\MaintenanceRequest;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Clôture une demande réparée, avec un compte rendu facultatif visible par le résident.
+ * Clôture une demande réparée, avec un compte rendu facultatif visible par le locataire.
  */
 class ResolveMaintenance
 {
