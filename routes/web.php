@@ -1,0 +1,20 @@
+<?php
+
+use App\Http\Controllers\PreviewContractController;
+use App\Http\Controllers\ShowCashReportController;
+use App\Http\Controllers\ShowContractController;
+use App\Http\Controllers\ShowHomePageController;
+use App\Http\Controllers\ShowReceiptController;
+use App\Http\Controllers\ShowSiteMediaController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', ShowHomePageController::class)->name('home');
+
+Route::get('/media/{path}', ShowSiteMediaController::class)->where('path', 'site/[A-Za-z0-9._\-/]+')->name('site.media');
+
+Route::get('/recus/{payment}', ShowReceiptController::class)->name('receipts.show');
+
+Route::get('/caisse/rapport', ShowCashReportController::class)->name('cash.report');
+
+Route::get('/contrats/apercu', PreviewContractController::class)->name('contracts.preview');
+Route::get('/contrats/{stay}', ShowContractController::class)->whereNumber('stay')->name('contracts.show');
