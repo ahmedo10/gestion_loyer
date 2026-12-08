@@ -49,15 +49,18 @@ class FinanceOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Encaissé ce mois', Money::format($collected))
+                ->extraAttributes(['class' => 'lc-stat lc-stat-emerald'])
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
                 ->url(PaymentResource::getUrl()),
             Stat::make('Loyers du mois', Money::format($billed))
+                ->extraAttributes(['class' => 'lc-stat lc-stat-indigo'])
                 ->description($rate === null ? 'Factures du mois pas encore générées' : "{$rate} % déjà réglés")
                 ->icon('heroicon-o-document-text')
                 ->color($rate === null ? 'warning' : 'primary')
                 ->url(InvoiceResource::getUrl()),
             Stat::make('Impayés en retard', Money::format($overdue->remaining))
+                ->extraAttributes(['class' => 'lc-stat lc-stat-rose'])
                 ->description("{$overdue->invoices} facture(s), {$overdue->tenants} locataire(s)")
                 ->icon('heroicon-o-bell-alert')
                 ->color((int) $overdue->invoices > 0 ? 'danger' : 'gray')
@@ -82,6 +85,7 @@ class FinanceOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Dépenses du mois', Money::format($spent))
+                ->extraAttributes(['class' => 'lc-stat lc-stat-amber'])
                 ->description($pending > 0 ? "{$pending} dépense(s) à valider" : 'Aucune dépense en attente')
                 ->icon('heroicon-o-receipt-percent')
                 ->color($pending > 0 ? 'warning' : 'gray')

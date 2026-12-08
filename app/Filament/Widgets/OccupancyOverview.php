@@ -41,21 +41,25 @@ class OccupancyOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Taux d\'occupation', $rate.' %')
+                ->extraAttributes(['class' => 'lc-stat lc-stat-blue'])
                 ->description("{$occupied} bien(s) loué(s) sur {$available}")
                 ->icon('heroicon-o-chart-pie')
                 ->color($rate >= 90 ? 'success' : ($rate >= 60 ? 'warning' : 'danger'))
                 ->url(PropertyResource::getUrl()),
             Stat::make('Biens libres aujourd\'hui', Property::query()->available()->freeBetween(today(), today()->addDay())->count())
+                ->extraAttributes(['class' => 'lc-stat lc-stat-teal'])
                 ->description('Prêts à être loués')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->url(PropertyResource::getUrl(parameters: ['tableFilters' => ['free_today' => ['isActive' => true]]])),
             Stat::make('Arrivées sous 7 jours', (int) $leases->arriving)
+                ->extraAttributes(['class' => 'lc-stat lc-stat-violet'])
                 ->description('Réservations à remettre')
                 ->icon('heroicon-o-key')
                 ->color((int) $leases->arriving > 0 ? 'warning' : 'gray')
                 ->url(LeaseResource::getUrl(parameters: ['activeTab' => 'reserved'])),
             Stat::make('Fins sous 30 jours', (int) $leases->ending_soon)
+                ->extraAttributes(['class' => 'lc-stat lc-stat-sky'])
                 ->description(Tenant::query()->active()->count().' locataire(s) actif(s)')
                 ->icon('heroicon-o-calendar')
                 ->color('info')
@@ -80,6 +84,7 @@ class OccupancyOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Maintenance', $unresolved)
+                ->extraAttributes(['class' => 'lc-stat lc-stat-orange'])
                 ->description($urgent > 0 ? "{$urgent} urgente(s)" : 'Demandes à traiter')
                 ->icon('heroicon-o-wrench-screwdriver')
                 ->color($urgent > 0 ? 'danger' : ($unresolved > 0 ? 'warning' : 'gray'))

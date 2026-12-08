@@ -14,6 +14,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -34,7 +35,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName(fn (): string => Setting::valueOf('business_name'))
             ->favicon(fn (): ?string => BusinessProfile::logoUrl())
             ->colors([
-                'primary' => Color::Blue,
+                'primary' => Color::Indigo,
                 'gray' => Color::Slate,
             ])
             ->navigationGroups([
@@ -42,6 +43,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Finances'),
                 NavigationGroup::make('Administration'),
             ])
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('filament.admin-theme')->render())
             ->spa()
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth(Width::Full)
