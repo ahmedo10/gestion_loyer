@@ -4,7 +4,9 @@ namespace Tests\Feature\Leasing;
 
 use App\Enums\PropertyType;
 use App\Enums\Role;
+use App\Models\ChargeType;
 use App\Models\Lease;
+use App\Models\LeaseCharge;
 use App\Models\Property;
 use App\Models\Setting;
 use App\Models\Tenant;
@@ -69,6 +71,56 @@ class ContractTest extends TestCase
             ->assertDontSee('Prix de la location')
             ->assertSee('<span class="blank">', false)
             ->assertSee('&lt;b&gt;{inconnue.variable}&lt;/b&gt;', false);
+    }
+
+    public function test_a_dwelling_contract_has_the_tunisian_clauses_the_guarantor_and_the_charges(): void
+    {
+        $lease = $this->monthlyLease();
+        $lease->tenant->update([
+            'nationality' => 'tunisienne',
+            'guarantor_name' => 'Hédi Dhawadi',
+            'guarantor_national_id' => '05123987',
+            'guarantor_address' => '4 avenue Habib Bourguiba, Sousse',
+        ]);
+        LeaseCharge::factory()->create([
+            'lease_id' => $lease->id,
+            'charge_type_id' => ChargeType::factory()->create(['name' => 'Syndic']),
+            'amount' => 30,
+        ]);
+
+        $this->actingAs(User::factory()->role(Role::Manager)->create())
+            ->get(route('contracts.show', $lease))
+            ->assertOk()
+            ->assertSee('<strong>tunisienne</strong>', false)
+            ->assertSee('à usage <strong>d&#039;habitation</strong>', false)
+            ->assertSee('tacite reconduction')
+            ->assertSee('SONEDE')
+            ->assertSee('recette des finances')
+            ->assertSee('Syndic : 30,000')
+            ->assertSee('<strong>Hédi Dhawadi</strong>', false)
+            ->assertSee('<strong>4 avenue Habib Bourguiba, Sousse</strong>', false)
+            ->assertSee('bon pour caution solidaire')
+            ->assertDontSee('Utilisation du bien');
+    }
+
+    public function test_a_short_vehicle_rental_contract_leaves_out_the_dwelling_and_guarantor_clauses(): void
+    {
+        $lease = Lease::factory()->shortTerm(3, 150)->create([
+            'property_id' => Property::factory()->ofType(PropertyType::Vehicle)->create(),
+            'start_date' => '2026-10-20',
+            'planned_end_date' => '2026-10-23',
+        ]);
+
+        $this->actingAs(User::factory()->role(Role::Manager)->create())
+            ->get(route('contracts.show', $lease))
+            ->assertOk()
+            ->assertSee('Utilisation du bien')
+            ->assertSee('<strong>aucune</strong>', false)
+            ->assertDontSee('SONEDE')
+            ->assertDontSee('Désignation des lieux')
+            ->assertDontSee('tacite reconduction')
+            ->assertDontSee('Article 15')
+            ->assertDontSee('bon pour caution solidaire');
     }
 
     public function test_only_staff_can_open_a_contract(): void

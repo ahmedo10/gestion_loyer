@@ -27,6 +27,7 @@ class TenantFactory extends Factory
             'first_name' => $firstName,
             'last_name' => $lastName,
             'birth_date' => fake()->dateTimeBetween('-65 years', '-21 years'),
+            'nationality' => 'tunisienne',
             'national_id' => TunisianIdentity::cin(),
             'occupation' => TunisianIdentity::occupation(),
             'phone' => TunisianIdentity::phone(),

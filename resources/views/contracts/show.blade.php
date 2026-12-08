@@ -73,6 +73,9 @@
     <div class="signatures">
         <div>{{ $contract['owner_label'] }}<small>Lu et approuvé, signature et cachet</small></div>
         <div>{{ $contract['tenant_label'] }}<small>Lu et approuvé, signature</small></div>
+        @if ($contract['guarantor_label'])
+            <div>{{ $contract['guarantor_label'] }}<small>Lu et approuvé, bon pour caution solidaire</small></div>
+        @endif
     </div>
 
     <footer>{{ filled((string) $contract['footer']) ? $contract['footer'] : $footer }}</footer>

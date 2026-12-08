@@ -49,6 +49,7 @@ class TenantForm
                             ->maxLength(100),
                         TextInput::make('national_id')->label('N° CIN / passeport')->maxLength(50),
                         DatePicker::make('birth_date')->label('Date de naissance')->maxDate(now()->subYears(16)),
+                        TextInput::make('nationality')->label('Nationalité')->default('tunisienne')->maxLength(60),
                         DatePicker::make('national_id_issued_on')->label('Pièce délivrée le')->maxDate(now()),
                         TextInput::make('national_id_issued_place')->label('Pièce délivrée à')->maxLength(100),
                         TextInput::make('occupation')
@@ -78,6 +79,7 @@ class TenantForm
                         TextInput::make('guarantor_name')->label('Nom du garant')->maxLength(150),
                         TextInput::make('guarantor_phone')->label('Téléphone du garant')->tel()->maxLength(30),
                         TextInput::make('guarantor_national_id')->label('CIN du garant')->maxLength(50),
+                        TextInput::make('guarantor_address')->label('Adresse du garant')->maxLength(255)->columnSpanFull(),
                     ]),
                 Section::make('Remarques')
                     ->schema([

@@ -93,6 +93,7 @@ class TenantInfolist
                         TextEntry::make('tax_id')->label('Matricule fiscal')->placeholder('—')->visible(fn (Tenant $record): bool => $record->kind === TenantKind::Company),
                         TextEntry::make('person_name')->label(fn (Tenant $record): string => $record->kind === TenantKind::Company ? 'Représentant' : 'Nom'),
                         TextEntry::make('occupation')->label('Profession ou qualité')->placeholder('—'),
+                        TextEntry::make('nationality')->label('Nationalité')->placeholder('—'),
                         TextEntry::make('national_id')->label('Pièce d\'identité')->placeholder('—'),
                         TextEntry::make('national_id_issued_on')
                             ->label('Délivrée le')
@@ -109,7 +110,7 @@ class TenantInfolist
                         TextEntry::make('address')->label('Adresse')->placeholder('—')
                             ->formatStateUsing(fn (Tenant $record): string => trim($record->address.', '.$record->city, ', ')),
                         TextEntry::make('guarantor_name')->label('Garant')->placeholder('—')
-                            ->formatStateUsing(fn (Tenant $record): string => collect([$record->guarantor_name, $record->guarantor_phone, $record->guarantor_national_id ? 'CIN '.$record->guarantor_national_id : null])->filter()->join(' · ')),
+                            ->formatStateUsing(fn (Tenant $record): string => collect([$record->guarantor_name, $record->guarantor_phone, $record->guarantor_national_id ? 'CIN '.$record->guarantor_national_id : null, $record->guarantor_address])->filter()->join(' · ')),
                         TextEntry::make('notes')->label('Remarques')->placeholder('—')->columnSpanFull(),
                     ]),
             ]);

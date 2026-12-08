@@ -22,9 +22,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Locataire : particulier, ou société représentée par une personne de contact (last_name / first_name).
  */
 #[Fillable([
-    'kind', 'first_name', 'last_name', 'company_name', 'tax_id', 'birth_date', 'national_id', 'national_id_issued_on',
+    'kind', 'first_name', 'last_name', 'company_name', 'tax_id', 'birth_date', 'nationality', 'national_id', 'national_id_issued_on',
     'national_id_issued_place', 'occupation', 'phone', 'phone_alt', 'email', 'address', 'city',
-    'guarantor_name', 'guarantor_phone', 'guarantor_national_id', 'notes', 'status', 'archived_at', 'archived_by',
+    'guarantor_name', 'guarantor_phone', 'guarantor_national_id', 'guarantor_address', 'notes', 'status', 'archived_at', 'archived_by',
     'archive_reason', 'discount_type', 'discount_value', 'discount_reason',
 ])]
 class Tenant extends Model

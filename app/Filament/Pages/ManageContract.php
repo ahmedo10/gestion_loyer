@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\ContractArticleScope;
 use App\Enums\Role;
 use App\Models\ActivityLog;
 use App\Models\Setting;
@@ -9,6 +10,7 @@ use App\Support\ContractTemplate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -58,7 +60,9 @@ class ManageContract extends Page
         $values = collect(ContractTemplate::FIELDS)->mapWithKeys(fn (string $default, string $name): array => [$name => ContractTemplate::value($name)]);
         $values['contract_show_logo'] = $values['contract_show_logo'] === '1';
 
-        $this->form->fill([...$values->all(), 'contract_articles' => ContractTemplate::articles()]);
+        $articles = array_map(fn (array $article): array => ['applies_to' => ContractArticleScope::All->value, ...$article], ContractTemplate::articles());
+
+        $this->form->fill([...$values->all(), 'contract_articles' => $articles]);
     }
 
     public function form(Schema $schema): Schema
@@ -78,6 +82,12 @@ class ManageContract extends Page
                             ->helperText('Numérotés automatiquement dans l\'ordre de la liste.')
                             ->schema([
                                 TextInput::make('title')->label('Titre de l\'article')->required()->maxLength(120),
+                                Select::make('applies_to')
+                                    ->label('Figure dans')
+                                    ->options(ContractArticleScope::class)
+                                    ->default(ContractArticleScope::All->value)
+                                    ->selectablePlaceholder(false)
+                                    ->required(),
                                 Textarea::make('body')->label('Texte')->rows(4)->required()->maxLength(4000),
                             ])
                             ->minItems(1)
@@ -95,6 +105,7 @@ class ManageContract extends Page
                         TextInput::make('contract_city')->label('Ville de signature')->helperText('Vide : la ville du bailleur.')->maxLength(100),
                         TextInput::make('contract_owner_label')->label('Signature de gauche')->required()->maxLength(60),
                         TextInput::make('contract_tenant_label')->label('Signature de droite')->required()->maxLength(60),
+                        TextInput::make('contract_guarantor_label')->label('Signature du garant')->helperText('Affichée quand le locataire a un garant.')->required()->maxLength(60),
                         Toggle::make('contract_show_logo')->label('Afficher le logo'),
                         Textarea::make('contract_footer')->label('Pied de page')->helperText('Vide : coordonnées et matricule fiscal du bailleur.')->rows(3)->maxLength(500),
                         Section::make('Variables disponibles')
