@@ -8,6 +8,7 @@ use App\Enums\PropertyType;
 use App\Filament\Actions\LeasingActions;
 use App\Models\Lease;
 use App\Support\Money;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -82,6 +83,13 @@ class LeasesTable
             ->recordActions([
                 LeasingActions::startLease(fn (Lease $record): Lease => $record)->iconButton()->tooltip('Remettre les clés'),
                 LeasingActions::endLease(fn (Lease $record): Lease => $record)->iconButton()->tooltip('Retour du bien'),
+                Action::make('contract')
+                    ->label('Contrat')
+                    ->icon('heroicon-o-document-text')
+                    ->color('gray')
+                    ->iconButton()
+                    ->tooltip('Imprimer le contrat')
+                    ->url(fn (Lease $record): string => route('contracts.show', $record), shouldOpenInNewTab: true),
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
