@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Leases;
 
-use App\Enums\LeaseStatus;
 use App\Filament\Resources\Leases\Pages\EditLease;
 use App\Filament\Resources\Leases\Pages\ListLeases;
 use App\Filament\Resources\Leases\Pages\ViewLease;
@@ -85,11 +84,6 @@ class LeaseResource extends Resource
             InvoicesRelationManager::class,
             ChargesRelationManager::class,
         ];
-    }
-
-    public static function canEdit(Model $record): bool
-    {
-        return in_array($record->status, LeaseStatus::occupying(), true) && parent::canEdit($record);
     }
 
     public static function getPages(): array

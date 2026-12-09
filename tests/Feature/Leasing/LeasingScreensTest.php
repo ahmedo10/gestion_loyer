@@ -9,6 +9,7 @@ use App\Enums\Role;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Pages\PropertyPlanning;
 use App\Filament\Resources\Leases\Pages\ListLeases;
+use App\Filament\Resources\Leases\Pages\ViewLease;
 use App\Filament\Resources\Properties\Pages\CreateProperty;
 use App\Models\Lease;
 use App\Models\Property;
@@ -105,5 +106,17 @@ class LeasingScreensTest extends TestCase
 
         $this->assertSame('10', Setting::valueOf('invoice_due_day'));
         $this->assertSame('2', Setting::valueOf('booking_due_days'));
+    }
+
+    public function test_a_cancelled_or_ended_lease_offers_no_edit_button(): void
+    {
+        $cancelled = Lease::factory()->create(['status' => LeaseStatus::Cancelled]);
+        $ended = Lease::factory()->ended()->create();
+        $active = Lease::factory()->create();
+
+        Livewire::test(ViewLease::class, ['record' => $cancelled->getRouteKey()])->assertActionHidden('edit');
+        Livewire::test(ViewLease::class, ['record' => $ended->getRouteKey()])->assertActionHidden('edit');
+        Livewire::test(ViewLease::class, ['record' => $active->getRouteKey()])->assertActionVisible('edit');
+        $this->get('/admin/leases/'.$cancelled->id.'/edit')->assertForbidden();
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\MaintenanceStatus;
 use App\Enums\Role;
 use App\Models\MaintenanceRequest;
 use App\Models\User;
@@ -32,6 +33,14 @@ class MaintenanceRequestPolicy
     public function update(User $user, MaintenanceRequest $maintenanceRequest): bool
     {
         return $user->hasRole(Role::Manager, Role::Reception) && ! $maintenanceRequest->isClosed();
+    }
+
+    /**
+     * Saisie du coût d'une intervention, même après sa clôture (facture reçue plus tard), sauf demande rejetée.
+     */
+    public function addCost(User $user, MaintenanceRequest $maintenanceRequest): bool
+    {
+        return $user->hasRole(Role::Manager, Role::Reception) && $maintenanceRequest->status !== MaintenanceStatus::Rejected;
     }
 
     public function delete(User $user, MaintenanceRequest $maintenanceRequest): bool

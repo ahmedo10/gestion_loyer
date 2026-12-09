@@ -79,7 +79,7 @@ class BuildCashReport
     private function build(Carbon $from, Carbon $until, ?CashRegisterSession $session): array
     {
         $receipts = $this->receipts($from, $until)->with('tenant')->orderBy('paid_at')->get();
-        $expenses = $this->expenses($from, $until)->with('category')->orderBy('spent_on')->orderBy('id')->get();
+        $expenses = $this->expenses($from, $until)->with(['category', 'property'])->orderBy('spent_on')->orderBy('id')->get();
 
         $entries = $receipts->map(fn (Payment $payment): array => [
             'date' => $payment->paid_at,
@@ -93,7 +93,7 @@ class BuildCashReport
             'date' => $expense->spent_on,
             'with_time' => false,
             'reference' => 'DÉP-'.$expense->id,
-            'label' => $expense->description ?: ($expense->category?->name ?? 'Dépense'),
+            'label' => ($expense->description ?: ($expense->category?->name ?? 'Dépense')).($expense->property ? ' · '.$expense->property->reference : ''),
             'party' => $expense->supplier ?: ($expense->category?->name ?? '—'),
             'in' => null,
             'out' => Money::toMillimes($expense->amount),

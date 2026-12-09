@@ -2,12 +2,14 @@
 
 namespace App\Policies;
 
+use App\Enums\LeaseStatus;
 use App\Enums\Role;
 use App\Models\Lease;
 use App\Models\User;
 
 /**
- * Séjours : jamais supprimés (on annule une demande ou on termine un séjour).
+ * Locations : une réservation s'annule, une location se termine par le retour du bien ;
+ * seule une location en cours non encaissée peut être supprimée, par le gérant.
  */
 class LeasePolicy
 {
@@ -26,14 +28,20 @@ class LeasePolicy
         return $user->hasRole(Role::Manager, Role::Reception);
     }
 
+    /**
+     * Une location terminée ou annulée ne se modifie plus (sa facturation est close).
+     */
     public function update(User $user, Lease $lease): bool
     {
-        return $user->hasRole(Role::Manager, Role::Reception);
+        return in_array($lease->status, LeaseStatus::occupying(), true) && $user->hasRole(Role::Manager, Role::Reception);
     }
 
+    /**
+     * Une location en cours saisie par erreur ; les règles (non encaissée, sans contrat signé) sont vérifiées par DeleteLease.
+     */
     public function delete(User $user, Lease $lease): bool
     {
-        return false;
+        return $lease->status === LeaseStatus::Active && $user->hasRole(Role::Manager);
     }
 
     public function deleteAny(User $user): bool

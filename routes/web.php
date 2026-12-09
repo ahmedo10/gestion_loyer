@@ -5,6 +5,7 @@ use App\Http\Controllers\ShowAmendmentController;
 use App\Http\Controllers\ShowCashReportController;
 use App\Http\Controllers\ShowContractController;
 use App\Http\Controllers\ShowHomePageController;
+use App\Http\Controllers\ShowLeaseExitSheetController;
 use App\Http\Controllers\ShowReceiptController;
 use App\Http\Controllers\ShowSiteMediaController;
 use Illuminate\Support\Facades\Route;
@@ -20,3 +21,5 @@ Route::get('/caisse/rapport', ShowCashReportController::class)->name('cash.repor
 Route::get('/contrats/apercu', PreviewContractController::class)->name('contracts.preview');
 Route::get('/contrats/{contract}', ShowContractController::class)->whereNumber('contract')->name('contracts.show');
 Route::get('/contrats/{contract}/avenants/{amendment}', ShowAmendmentController::class)->whereNumber(['contract', 'amendment'])->scopeBindings()->name('contracts.amendments.show');
+
+Route::get('/locations/{lease}/fiche-de-sortie', ShowLeaseExitSheetController::class)->whereNumber('lease')->name('leases.exit-sheet');

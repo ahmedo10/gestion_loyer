@@ -7,6 +7,7 @@ use App\Enums\PropertyStatus;
 use App\Enums\PropertyType;
 use App\Enums\RentalMode;
 use App\Filament\Actions\LeasingActions;
+use App\Models\Expense;
 use App\Models\Property;
 use App\Support\Money;
 use Filament\Actions\ActionGroup;
@@ -74,7 +75,21 @@ class PropertiesTable
                     ->label('Disponibilité')
                     ->badge()
                     ->toggleable(),
+                TextColumn::make('expenses_year_total')
+                    ->label('Dépenses '.now()->year)
+                    ->tooltip('Dépenses validées de l\'année, rattachées au bien (maintenance comprise) ; en dessous, celles à valider par le gérant')
+                    ->formatStateUsing(fn ($state): string => Money::format($state ?? 0))
+                    ->description(fn (Property $record): ?string => (float) $record->expenses_year_pending > 0 ? '+ '.Money::format($record->expenses_year_pending).' à valider' : null)
+                    ->default('0')
+                    ->alignEnd()
+                    ->sortable()
+                    ->visible(fn (): bool => auth()->user()->can('viewAny', Expense::class))
+                    ->toggleable(),
             ])
+            ->modifyQueryUsing(fn (Builder $query) => $query->withSum([
+                'expenses as expenses_year_total' => fn (Builder $q) => $q->approved()->whereYear('spent_on', now()->year),
+                'expenses as expenses_year_pending' => fn (Builder $q) => $q->pending()->whereYear('spent_on', now()->year),
+            ], 'amount'))
             ->filters([
                 SelectFilter::make('type')
                     ->label('Type')

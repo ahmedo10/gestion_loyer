@@ -5,6 +5,7 @@ namespace App\Filament\Actions;
 use App\Actions\Leasing\ArchiveTenant;
 use App\Actions\Leasing\CancelLease;
 use App\Actions\Leasing\CreateLease;
+use App\Actions\Leasing\DeleteLease;
 use App\Actions\Leasing\EndLease;
 use App\Actions\Leasing\RestoreTenant;
 use App\Actions\Leasing\StartLease;
@@ -13,6 +14,7 @@ use App\Enums\LeaseStatus;
 use App\Enums\TenantStatus;
 use App\Exceptions\LeasingRuleException;
 use App\Filament\Resources\Leases\LeaseResource;
+use App\Filament\Resources\Tenants\Schemas\TenantForm;
 use App\Models\Lease;
 use App\Models\Property;
 use App\Models\Tenant;
@@ -30,6 +32,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -73,7 +76,15 @@ class LeasingActions
                     ->required()
                     ->searchable()
                     ->getSearchResultsUsing(fn (string $search): array => self::searchTenants($search))
-                    ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel()),
+                    ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel())
+                    ->createOptionForm(fn (Schema $schema): Schema => TenantForm::configure($schema))
+                    ->createOptionUsing(fn (array $data): int => Tenant::query()->create($data)->getKey())
+                    ->createOptionAction(fn (Action $action): Action => $action
+                        ->label('Nouveau locataire')
+                        ->modalHeading('Nouveau locataire')
+                        ->modalSubmitActionLabel('Créer le locataire')
+                        ->modalWidth('4xl')
+                        ->visible(fn (): bool => auth()->user()->can('create', Tenant::class))),
                 Grid::make(2)->schema([
                     DatePicker::make('start_date')
                         ->label('Début')
@@ -197,11 +208,22 @@ class LeasingActions
                     ->suffix(Money::currency()),
             ])
             ->action(function (array $data, Model $record, Action $action) use ($resolveLease): void {
-                self::run($action, fn () => app(EndLease::class)->handle(
+                $lease = self::run($action, fn () => app(EndLease::class)->handle(
                     $resolveLease($record),
                     Carbon::parse($data['end_date']),
                     filled($data['deposit_returned'] ?? null) ? $data['deposit_returned'] : null,
-                ), 'Retour enregistré, le bien est libéré.');
+                ), null);
+
+                Notification::make()
+                    ->success()
+                    ->title('Retour enregistré, le bien est libéré.')
+                    ->actions([
+                        Action::make('exitSheet')
+                            ->label('Imprimer la fiche de sortie')
+                            ->url(route('leases.exit-sheet', ['lease' => $lease]), shouldOpenInNewTab: true),
+                    ])
+                    ->persistent()
+                    ->send();
             });
     }
 
@@ -224,6 +246,48 @@ class LeasingActions
             ])
             ->action(function (array $data, Model $record, Action $action) use ($resolveLease): void {
                 self::run($action, fn () => app(CancelLease::class)->handle($resolveLease($record), $data['reason'] ?? null), 'Réservation annulée.');
+            });
+    }
+
+    /**
+     * Fiche de sortie imprimable : provisoire tant que la location est en cours, définitive après le retour du bien.
+     *
+     * @param  Closure(Model): ?Lease  $resolveLease
+     */
+    public static function exitSheet(Closure $resolveLease): Action
+    {
+        return Action::make('exitSheet')
+            ->label('Fiche de sortie')
+            ->icon('heroicon-o-clipboard-document-check')
+            ->color('gray')
+            ->visible(fn (Model $record): bool => in_array($resolveLease($record)?->status, [LeaseStatus::Active, LeaseStatus::Ended], true))
+            ->authorize(fn (Model $record): bool => auth()->user()->can('view', $resolveLease($record)))
+            ->url(fn (Model $record): string => route('leases.exit-sheet', ['lease' => $resolveLease($record)]), shouldOpenInNewTab: true);
+    }
+
+    /**
+     * Suppression d'une location en cours saisie par erreur, non encaissée et sans contrat signé.
+     *
+     * @param  Closure(Model): ?Lease  $resolveLease
+     */
+    public static function deleteLease(Closure $resolveLease, bool $redirectToList = false): Action
+    {
+        return Action::make('deleteLease')
+            ->label('Supprimer la location')
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading(fn (Model $record): string => 'Supprimer la location '.$resolveLease($record)?->reference.' ?')
+            ->modalDescription('Réservé à une location saisie par erreur et non encaissée : ses factures, ses charges et son contrat en brouillon sont supprimés définitivement. Pour une location réelle, enregistrez plutôt le retour du bien.')
+            ->modalSubmitActionLabel('Supprimer définitivement')
+            ->visible(fn (Model $record): bool => $resolveLease($record)?->status === LeaseStatus::Active)
+            ->authorize(fn (Model $record): bool => auth()->user()->can('delete', $resolveLease($record)))
+            ->action(function (Model $record, Action $action) use ($resolveLease, $redirectToList): void {
+                self::run($action, fn () => app(DeleteLease::class)->handle($resolveLease($record)), 'Location supprimée.');
+
+                if ($redirectToList) {
+                    $action->redirect(LeaseResource::getUrl('index'));
+                }
             });
     }
 

@@ -5,9 +5,11 @@ namespace App\Filament\Pages;
 use App\Enums\Role;
 use App\Filament\Actions\BillingActions;
 use App\Filament\Resources\CashRegisterSessions\CashRegisterSessionResource;
+use App\Filament\Resources\Properties\PropertyResource;
 use App\Filament\Resources\Tenants\TenantResource;
 use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
+use App\Models\Property;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -272,6 +274,12 @@ class CashRegister extends Page implements HasTable
                     ->label('Libellé / Motif')
                     ->limit(40)
                     ->searchable(),
+                TextColumn::make('property_label')
+                    ->label('Bien')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->url(fn (CashMovement $record): ?string => $record->property_id ? PropertyResource::getUrl('view', ['record' => $record->property_id]) : null)
+                    ->toggleable(),
                 TextColumn::make('amount')
                     ->label('Montant')
                     ->formatStateUsing(fn (string $state, CashMovement $record): string => ($record->type === 'in' ? '+' : '-').Money::format($state))
@@ -290,6 +298,12 @@ class CashRegister extends Page implements HasTable
                         'in' => 'Entrées (Encaissements)',
                         'out' => 'Sorties (Dépenses)',
                     ]),
+                SelectFilter::make('property_id')
+                    ->label('Bien')
+                    ->options(fn (): array => Property::query()->orderBy('reference')->get()
+                        ->mapWithKeys(fn (Property $property): array => [$property->id => $property->displayName()])
+                        ->all())
+                    ->searchable(),
                 Filter::make('occurred_at')
                     ->schema([
                         DatePicker::make('from')->label('Du'),

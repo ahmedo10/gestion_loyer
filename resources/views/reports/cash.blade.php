@@ -209,7 +209,7 @@
                 <tr>
                     <td class="mono">{{ $payment->receipt_number }}</td>
                     <td class="mono">{{ $payment->paid_at->format('d/m/Y H:i') }}</td>
-                    <td>{{ $payment->student?->full_name }}</td>
+                    <td>{{ $payment->tenant?->full_name }}</td>
                     <td>{{ $payment->cancel_reason }}</td>
                     <td class="num">{{ Money::number($payment->amount) }}</td>
                 </tr>

@@ -2,17 +2,23 @@
 
 namespace Tests\Feature\Maintenance;
 
+use App\Actions\Expenses\ApproveExpense;
+use App\Actions\Maintenance\AddMaintenanceCost;
 use App\Actions\Maintenance\RejectMaintenance;
 use App\Actions\Maintenance\ReportIssue;
 use App\Actions\Maintenance\ResolveMaintenance;
 use App\Actions\Maintenance\StartMaintenance;
+use App\Enums\ExpenseStatus;
 use App\Enums\MaintenanceCategory;
 use App\Enums\MaintenancePriority;
 use App\Enums\MaintenanceStatus;
 use App\Enums\Role;
 use App\Exceptions\MaintenanceRuleException;
-use App\Models\MaintenanceRequest;
+use App\Models\CashMovement;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Lease;
+use App\Models\MaintenanceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -90,5 +96,67 @@ class MaintenanceWorkflowTest extends TestCase
 
         $this->expectException(MaintenanceRuleException::class);
         app(ResolveMaintenance::class)->handle($request);
+    }
+
+    public function test_the_cost_of_a_repair_becomes_a_property_expense_that_reaches_the_cash_journal_once_approved(): void
+    {
+        $this->actingAs(User::factory()->role(Role::Manager)->create());
+        $request = MaintenanceRequest::factory()->create(['title' => 'Chauffe-eau en panne']);
+        $category = ExpenseCategory::factory()->create();
+
+        app(ResolveMaintenance::class)->handle($request, 'Groupe remplacé', ['amount' => '85.5', 'expense_category_id' => $category->id, 'supplier' => 'Plomberie Ali']);
+
+        $expense = $request->expenses()->sole();
+        $this->assertSame(ExpenseStatus::Pending, $expense->status);
+        $this->assertSame($request->property_id, $expense->property_id);
+        $this->assertSame('85.500', $expense->amount);
+        $this->assertSame('Maintenance : Chauffe-eau en panne', $expense->description);
+        $this->assertNull(CashMovement::find('out_'.$expense->id));
+
+        app(ApproveExpense::class)->handle($expense);
+
+        $movement = CashMovement::findOrFail('out_'.$expense->id);
+        $this->assertSame('85.500', $movement->amount);
+        $this->assertSame('Plomberie Ali', $movement->party);
+        $this->assertSame($request->property_id, (int) $movement->property_id);
+        $this->assertStringStartsWith($request->property->reference, $movement->property_label);
+    }
+
+    public function test_a_cost_can_be_added_after_resolution_but_not_to_a_rejected_request(): void
+    {
+        $manager = User::factory()->role(Role::Manager)->create();
+        $this->actingAs($manager);
+        $category = ExpenseCategory::factory()->create();
+        $resolved = MaintenanceRequest::factory()->create(['status' => MaintenanceStatus::Resolved, 'resolved_at' => now()]);
+        $rejected = MaintenanceRequest::factory()->create(['status' => MaintenanceStatus::Rejected]);
+
+        $this->assertTrue($manager->can('addCost', $resolved));
+        $this->assertFalse($manager->can('addCost', $rejected));
+
+        $expense = app(AddMaintenanceCost::class)->handle($resolved, ['amount' => '120', 'expense_category_id' => $category->id, 'spent_on' => '2026-11-30']);
+
+        $this->assertSame('120.000', $expense->amount);
+        $this->assertSame($resolved->id, $expense->maintenance_request_id);
+        $this->assertSame('2026-11-30', $expense->spent_on->toDateString());
+
+        $this->expectException(MaintenanceRuleException::class);
+        app(AddMaintenanceCost::class)->handle($rejected, ['amount' => '50', 'expense_category_id' => $category->id]);
+    }
+
+    public function test_a_repair_without_cost_creates_no_expense_and_a_cost_needs_a_category(): void
+    {
+        $request = MaintenanceRequest::factory()->create();
+
+        try {
+            app(ResolveMaintenance::class)->handle($request, null, ['amount' => '40']);
+            $this->fail('Un coût sans catégorie devrait être refusé.');
+        } catch (MaintenanceRuleException) {
+        }
+        $this->assertSame(MaintenanceStatus::Open, $request->fresh()->status);
+
+        app(ResolveMaintenance::class)->handle($request, null, ['amount' => null]);
+
+        $this->assertSame(MaintenanceStatus::Resolved, $request->fresh()->status);
+        $this->assertSame(0, Expense::query()->count());
     }
 }

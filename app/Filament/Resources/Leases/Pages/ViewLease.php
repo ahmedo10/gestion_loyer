@@ -30,8 +30,10 @@ class ViewLease extends ViewRecord
                 ->visible(fn (Lease $record): bool => $record->latestContract !== null)
                 ->url(fn (Lease $record): string => ContractResource::getUrl('view', ['record' => $record->latestContract])),
             ContractActions::create('createContract', fn (?Lease $record): ?Lease => $record),
+            LeasingActions::exitSheet(fn (Lease $record): Lease => $record),
             EditAction::make(),
             LeasingActions::cancelLease(fn (Lease $record): Lease => $record),
+            LeasingActions::deleteLease(fn (Lease $record): Lease => $record, redirectToList: true),
         ];
     }
 }

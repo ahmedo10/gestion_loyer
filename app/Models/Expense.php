@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Dépense, soumise à validation ; rattachée à un bien pour suivre sa rentabilité, ou générale.
  */
-#[Fillable(['expense_category_id', 'property_id', 'amount', 'spent_on', 'supplier', 'description', 'attachment_path', 'status', 'created_by', 'reviewed_by', 'reviewed_at', 'rejection_reason', 'cash_register_session_id'])]
+#[Fillable(['expense_category_id', 'property_id', 'maintenance_request_id', 'amount', 'spent_on', 'supplier', 'description', 'attachment_path', 'status', 'created_by', 'reviewed_by', 'reviewed_at', 'rejection_reason', 'cash_register_session_id'])]
 class Expense extends Model
 {
     /** @use HasFactory<ExpenseFactory> */
@@ -46,6 +46,16 @@ class Expense extends Model
     public function property(): BelongsTo
     {
         return $this->belongsTo(Property::class);
+    }
+
+    /**
+     * Intervention de maintenance qui a occasionné la dépense.
+     *
+     * @return BelongsTo<MaintenanceRequest, $this>
+     */
+    public function maintenanceRequest(): BelongsTo
+    {
+        return $this->belongsTo(MaintenanceRequest::class);
     }
 
     /**

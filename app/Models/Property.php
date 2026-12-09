@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\LeaseKind;
 use App\Enums\LeaseStatus;
 use App\Enums\PropertyStatus;
 use App\Enums\PropertyType;
 use App\Enums\RentalMode;
+use App\Support\Money;
 use Database\Factories\PropertyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -104,6 +106,44 @@ class Property extends Model
     public function expenses(): HasMany
     {
         return $this->hasMany(Expense::class);
+    }
+
+    /**
+     * Rentabilité du bien sur une année (ou depuis le début avec null) : loyers et frais facturés (factures non annulées,
+     * par mois facturé), sommes encaissées sur ces factures, dépenses validées et en attente (par date de dépense),
+     * résultat net = encaissé − dépenses validées. Montants en chaînes décimales.
+     *
+     * @return array{invoiced: string, collected: string, expenses: string, pending_expenses: string, net: string}
+     */
+    public function profitability(?int $year = null): array
+    {
+        // Mémorisé le temps de la requête : la fiche affiche plusieurs indicateurs de la même période
+        return once(function () use ($year): array {
+            return $this->computeProfitability($year);
+        });
+    }
+
+    /**
+     * @return array{invoiced: string, collected: string, expenses: string, pending_expenses: string, net: string}
+     */
+    private function computeProfitability(?int $year): array
+    {
+        $invoices = Invoice::query()
+            ->whereIn('lease_id', $this->leases()->select('id'))
+            ->where('status', '!=', InvoiceStatus::Cancelled)
+            ->when($year, fn (Builder $query) => $query->where('period', 'like', $year.'-%'));
+        $expenses = fn (): HasMany => $this->expenses()->when($year, fn (Builder $query) => $query->whereYear('spent_on', $year));
+
+        $collected = Money::toMillimes((clone $invoices)->sum('paid_amount'));
+        $approved = Money::toMillimes($expenses()->approved()->sum('amount'));
+
+        return [
+            'invoiced' => Money::fromMillimes(Money::toMillimes($invoices->sum('amount'))),
+            'collected' => Money::fromMillimes($collected),
+            'expenses' => Money::fromMillimes($approved),
+            'pending_expenses' => Money::fromMillimes(Money::toMillimes($expenses()->pending()->sum('amount'))),
+            'net' => Money::fromMillimes($collected - $approved),
+        ];
     }
 
     /**

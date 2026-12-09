@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MaintenanceRequests;
 
+use App\Enums\ExpenseStatus;
 use App\Enums\MaintenanceCategory;
 use App\Enums\MaintenancePriority;
 use App\Filament\Actions\MaintenanceActions;
@@ -10,12 +11,14 @@ use App\Filament\Resources\Tenants\TenantResource;
 use App\Models\MaintenanceRequest;
 use App\Models\Property;
 use App\Models\Tenant;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -59,50 +62,61 @@ class MaintenanceRequestResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['property', 'tenant', 'handler']);
+        return parent::getEloquentQuery()
+            ->with(['property', 'tenant', 'handler'])
+            ->withSum(['expenses as cost' => fn (Builder $expenses) => $expenses->where('status', '!=', ExpenseStatus::Rejected)], 'amount');
     }
 
     public static function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                TextInput::make('title')
-                    ->label('Problème')
-                    ->placeholder('Robinet qui fuit, prise hors service…')
-                    ->required()
-                    ->maxLength(150)
-                    ->columnSpanFull(),
-                Select::make('category')
-                    ->label('Catégorie')
-                    ->options(MaintenanceCategory::class)
-                    ->default(MaintenanceCategory::Other)
-                    ->required(),
-                Select::make('priority')
-                    ->label('Priorité')
-                    ->options(MaintenancePriority::class)
-                    ->default(MaintenancePriority::Normal)
-                    ->required(),
-                Select::make('property_id')
-                    ->label('Bien')
-                    ->placeholder('Général')
-                    ->options(fn (): array => Property::query()->orderBy('reference')->get()
-                        ->mapWithKeys(fn (Property $property): array => [$property->id => $property->displayName()])
-                        ->all())
-                    ->searchable(),
-                Select::make('tenant_id')
-                    ->label('Signalée par')
-                    ->placeholder('Personnel')
-                    ->searchable()
-                    ->getSearchResultsUsing(fn (string $search): array => Tenant::query()->search($search)->limit(20)->get()
-                        ->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $tenant->optionLabel()])
-                        ->all())
-                    ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel()),
-                Textarea::make('description')
-                    ->label('Détails')
-                    ->rows(3)
-                    ->maxLength(1000)
-                    ->columnSpanFull(),
-            ]);
+        return $schema->components(self::formComponents());
+    }
+
+    /**
+     * Champs d'une demande ; sans le bien depuis la fiche d'un bien, qui le fixe.
+     *
+     * @return array<int, Component>
+     */
+    public static function formComponents(bool $withProperty = true): array
+    {
+        return array_values(array_filter([
+            TextInput::make('title')
+                ->label('Problème')
+                ->placeholder('Robinet qui fuit, prise hors service…')
+                ->required()
+                ->maxLength(150)
+                ->columnSpanFull(),
+            Select::make('category')
+                ->label('Catégorie')
+                ->options(MaintenanceCategory::class)
+                ->default(MaintenanceCategory::Other)
+                ->required(),
+            Select::make('priority')
+                ->label('Priorité')
+                ->options(MaintenancePriority::class)
+                ->default(MaintenancePriority::Normal)
+                ->required(),
+            $withProperty ? Select::make('property_id')
+                ->label('Bien')
+                ->placeholder('Général')
+                ->options(fn (): array => Property::query()->orderBy('reference')->get()
+                    ->mapWithKeys(fn (Property $property): array => [$property->id => $property->displayName()])
+                    ->all())
+                ->searchable() : null,
+            Select::make('tenant_id')
+                ->label('Signalée par')
+                ->placeholder('Personnel')
+                ->searchable()
+                ->getSearchResultsUsing(fn (string $search): array => Tenant::query()->search($search)->limit(20)->get()
+                    ->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $tenant->optionLabel()])
+                    ->all())
+                ->getOptionLabelUsing(fn ($value): ?string => Tenant::find($value)?->optionLabel()),
+            Textarea::make('description')
+                ->label('Détails')
+                ->rows(3)
+                ->maxLength(1000)
+                ->columnSpanFull(),
+        ]));
     }
 
     public static function table(Table $table): Table
@@ -139,6 +153,12 @@ class MaintenanceRequestResource extends Resource
                     ->description(fn (MaintenanceRequest $record): ?string => $record->tenant?->phone)
                     ->url(fn (MaintenanceRequest $record): ?string => $record->tenant_id ? TenantResource::getUrl('view', ['record' => $record->tenant_id]) : null)
                     ->placeholder('Personnel'),
+                TextColumn::make('cost')
+                    ->label('Coût')
+                    ->formatStateUsing(fn ($state): string => Money::format($state))
+                    ->placeholder('—')
+                    ->alignEnd()
+                    ->weight('bold'),
                 TextColumn::make('status')
                     ->label('Statut')
                     ->badge()
@@ -159,6 +179,7 @@ class MaintenanceRequestResource extends Resource
             ->recordActions([
                 MaintenanceActions::start(),
                 MaintenanceActions::resolve(),
+                MaintenanceActions::addCost(),
                 MaintenanceActions::reject(),
                 EditAction::make(),
             ]);

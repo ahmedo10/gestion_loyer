@@ -18,6 +18,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -51,54 +52,63 @@ class ExpenseResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Select::make('expense_category_id')
-                    ->label('Catégorie')
-                    ->relationship('category', 'name')
-                    ->searchable()
-                    ->preload()
-                    ->required(),
-                Select::make('property_id')
-                    ->label('Bien concerné')
-                    ->relationship('property', 'name')
-                    ->getOptionLabelFromRecordUsing(fn (Property $record): string => $record->displayName())
-                    ->searchable(['reference', 'name'])
-                    ->preload()
-                    ->placeholder('Dépense générale')
-                    ->helperText('Rattacher la dépense à un bien permet de suivre sa rentabilité.'),
-                TextInput::make('amount')
-                    ->label('Montant')
-                    ->numeric()
-                    ->minValue(0.001)
-                    ->maxValue(Money::MAX_EXPENSE)
-                    ->suffix(Money::currency())
-                    ->required(),
-                DatePicker::make('spent_on')
-                    ->label('Date')
-                    ->default(now())
-                    ->maxDate(now())
-                    ->required(),
-                TextInput::make('supplier')
-                    ->label('Fournisseur')
-                    ->maxLength(150),
-                Textarea::make('description')
-                    ->label('Description')
-                    ->rows(2)
-                    ->maxLength(255)
-                    ->columnSpanFull(),
-                FileUpload::make('attachment_path')
-                    ->label('Justificatif')
-                    ->helperText('Facture ou ticket : PDF ou image, 5 Mo maximum.')
-                    ->disk('local')
-                    ->directory('expenses')
-                    ->visibility('private')
-                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
-                    ->maxSize(5120)
-                    ->openable()
-                    ->downloadable()
-                    ->columnSpanFull(),
-            ]);
+        return $schema->components(self::formComponents());
+    }
+
+    /**
+     * Champs d'une dépense ; sans le choix du bien quand la dépense est saisie depuis la fiche d'un bien.
+     *
+     * @return array<int, Component>
+     */
+    public static function formComponents(bool $withProperty = true): array
+    {
+        return array_values(array_filter([
+            Select::make('expense_category_id')
+                ->label('Catégorie')
+                ->relationship('category', 'name')
+                ->searchable()
+                ->preload()
+                ->required(),
+            $withProperty ? Select::make('property_id')
+                ->label('Bien concerné')
+                ->relationship('property', 'name')
+                ->getOptionLabelFromRecordUsing(fn (Property $record): string => $record->displayName())
+                ->searchable(['reference', 'name'])
+                ->preload()
+                ->placeholder('Dépense générale')
+                ->helperText('Rattacher la dépense à un bien permet de suivre sa rentabilité.') : null,
+            TextInput::make('amount')
+                ->label('Montant')
+                ->numeric()
+                ->minValue(0.001)
+                ->maxValue(Money::MAX_EXPENSE)
+                ->suffix(Money::currency())
+                ->required(),
+            DatePicker::make('spent_on')
+                ->label('Date')
+                ->default(now())
+                ->maxDate(now())
+                ->required(),
+            TextInput::make('supplier')
+                ->label('Fournisseur')
+                ->maxLength(150),
+            Textarea::make('description')
+                ->label('Description')
+                ->rows(2)
+                ->maxLength(255)
+                ->columnSpanFull(),
+            FileUpload::make('attachment_path')
+                ->label('Justificatif')
+                ->helperText('Facture ou ticket : PDF ou image, 5 Mo maximum.')
+                ->disk('local')
+                ->directory('expenses')
+                ->visibility('private')
+                ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                ->maxSize(5120)
+                ->openable()
+                ->downloadable()
+                ->columnSpanFull(),
+        ]));
     }
 
     public static function table(Table $table): Table
@@ -163,23 +173,33 @@ class ExpenseResource extends Resource
                         ->when($data['from'] ?? null, fn (Builder $q, string $date) => $q->whereDate('spent_on', '>=', $date))
                         ->when($data['until'] ?? null, fn (Builder $q, string $date) => $q->whereDate('spent_on', '<=', $date))),
             ])
-            ->recordActions([
-                Action::make('attachment')
-                    ->label('Justificatif')
-                    ->icon('heroicon-o-paper-clip')
-                    ->color('gray')
-                    ->visible(fn (Expense $record): bool => filled($record->attachment_path))
-                    ->url(fn (Expense $record): string => Storage::disk('local')->temporaryUrl($record->attachment_path, now()->addMinutes(10)), shouldOpenInNewTab: true),
-                ExpenseActions::approve(),
-                ExpenseActions::reject(),
-                EditAction::make(),
-                DeleteAction::make()
-                    ->after(function (Expense $record): void {
-                        if ($record->attachment_path) {
-                            Storage::disk('local')->delete($record->attachment_path);
-                        }
-                    }),
-            ]);
+            ->recordActions(self::recordActions());
+    }
+
+    /**
+     * Justificatif, validation, refus, modification et suppression d'une dépense.
+     *
+     * @return list<Action>
+     */
+    public static function recordActions(): array
+    {
+        return [
+            Action::make('attachment')
+                ->label('Justificatif')
+                ->icon('heroicon-o-paper-clip')
+                ->color('gray')
+                ->visible(fn (Expense $record): bool => filled($record->attachment_path))
+                ->url(fn (Expense $record): string => Storage::disk('local')->temporaryUrl($record->attachment_path, now()->addMinutes(10)), shouldOpenInNewTab: true),
+            ExpenseActions::approve(),
+            ExpenseActions::reject(),
+            EditAction::make(),
+            DeleteAction::make()
+                ->after(function (Expense $record): void {
+                    if ($record->attachment_path) {
+                        Storage::disk('local')->delete($record->attachment_path);
+                    }
+                }),
+        ];
     }
 
     public static function getPages(): array

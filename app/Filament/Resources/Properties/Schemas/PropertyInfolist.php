@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Properties\Schemas;
 
 use App\Enums\RentalMode;
 use App\Filament\Resources\Leases\LeaseResource;
+use App\Models\Expense;
 use App\Models\Property;
 use App\Support\BusinessProfile;
 use App\Support\Money;
@@ -80,6 +81,38 @@ class PropertyInfolist
                             ->visible(fn (Property $record): bool => $record->rental_mode !== RentalMode::LongTerm),
                         TextEntry::make('deposit')->label('Caution habituelle')->formatStateUsing(fn ($state): ?string => Money::format($state)),
                     ]),
+                Section::make('Rentabilité')
+                    ->description('Encaissé sur les factures du bien, moins les dépenses validées rattachées au bien.')
+                    ->columns(5)
+                    ->columnSpanFull()
+                    ->visible(fn (): bool => auth()->user()->can('viewAny', Expense::class))
+                    ->schema([
+                        ...self::profitabilityEntries('year', 'Année '.now()->year, now()->year),
+                        ...self::profitabilityEntries('total', 'Depuis le début', null),
+                    ]),
             ]);
+    }
+
+    /**
+     * Une ligne de cinq indicateurs : facturé, encaissé, dépenses validées, dépenses en attente, résultat net.
+     *
+     * @return list<TextEntry>
+     */
+    private static function profitabilityEntries(string $prefix, string $period, ?int $year): array
+    {
+        $figure = fn (Property $record, string $key): string => $record->profitability($year)[$key];
+        $entry = fn (string $key, string $label): TextEntry => TextEntry::make($prefix.'_'.$key)
+            ->label($label)
+            ->state(fn (Property $record): string => Money::format($figure($record, $key)));
+
+        return [
+            $entry('invoiced', 'Facturé · '.$period),
+            $entry('collected', 'Encaissé')->color('success'),
+            $entry('expenses', 'Dépenses validées')->color('danger'),
+            $entry('pending_expenses', 'Dépenses à valider')->color('warning'),
+            $entry('net', 'Résultat net')
+                ->weight('bold')
+                ->color(fn (Property $record): string => Money::toMillimes($figure($record, 'net')) < 0 ? 'danger' : 'success'),
+        ];
     }
 }
