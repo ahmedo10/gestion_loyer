@@ -100,6 +100,7 @@ class LeasesTable
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
+                    LeasingActions::entryReceipt(fn (Lease $record): Lease => $record),
                     LeasingActions::exitSheet(fn (Lease $record): Lease => $record),
                     LeasingActions::cancelLease(fn (Lease $record): Lease => $record),
                     LeasingActions::deleteLease(fn (Lease $record): Lease => $record),

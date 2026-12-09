@@ -20,6 +20,7 @@ class ViewContract extends ViewRecord
             ContractActions::print(fn (Contract $record): Contract => $record),
             ContractActions::sign(),
             ContractActions::register(),
+            ContractActions::applyRevision(),
             ContractActions::renew(),
             ActionGroup::make([
                 EditAction::make(),

@@ -36,6 +36,7 @@ class InvoicesRelationManager extends RelationManager
             ])
             ->recordUrl(fn (Invoice $record): string => InvoiceResource::getUrl('view', ['record' => $record]))
             ->recordActions([
+                BillingActions::rentReceipt(),
                 BillingActions::addInvoiceLine()->iconButton()->tooltip('Remise ou frais'),
             ]);
     }

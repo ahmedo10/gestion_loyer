@@ -111,6 +111,40 @@ class BillingScreensTest extends TestCase
             ->assertSee('Douze mille cinq cents');
     }
 
+    public function test_a_rent_receipt_is_partial_until_the_invoice_is_settled_then_becomes_a_quittance(): void
+    {
+        $lease = Lease::factory()->create();
+        $invoice = Invoice::factory()->for($lease)->create(['tenant_id' => $lease->tenant_id, 'amount' => 800]);
+        $unpaid = Invoice::factory()->for($lease)->create(['tenant_id' => $lease->tenant_id, 'period' => now()->addMonth()->format('Y-m'), 'amount' => 800]);
+        $url = route('invoices.rent-receipt', $invoice);
+
+        $this->get($url)->assertForbidden();
+        $this->actingAs(User::factory()->role(Role::Reception)->create());
+
+        $first = $this->payment($lease->tenant, 300);
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Reçu partiel de loyer')
+            ->assertSee('ne vaut pas quittance')
+            ->assertSee($first->receipt_number);
+
+        $second = $this->payment($lease->tenant, 500);
+        $this->assertSame(InvoiceStatus::Paid, $invoice->fresh()->status);
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Quittance de loyer')
+            ->assertSee('Pour acquit')
+            ->assertSee('huit cents dinars')
+            ->assertSee($second->receipt_number)
+            ->assertSee($lease->tenant->full_name);
+
+        $this->get(route('invoices.rent-receipt', $unpaid))->assertNotFound();
+
+        Livewire::test(ManageInvoices::class)
+            ->assertTableActionVisible('rentReceipt', $invoice)
+            ->assertTableActionHidden('rentReceipt', $unpaid);
+    }
+
     public function test_a_cancelled_receipt_is_stamped(): void
     {
         $payment = $this->payment(Tenant::factory()->create());

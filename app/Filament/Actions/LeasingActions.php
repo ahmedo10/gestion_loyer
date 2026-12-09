@@ -170,7 +170,18 @@ class LeasingActions
                     ->required(),
             ])
             ->action(function (array $data, Model $record, Action $action) use ($resolveLease): void {
-                self::run($action, fn () => app(StartLease::class)->handle($resolveLease($record), Carbon::parse($data['date'])), 'Location démarrée.');
+                $lease = self::run($action, fn () => app(StartLease::class)->handle($resolveLease($record), Carbon::parse($data['date'])), null);
+
+                Notification::make()
+                    ->success()
+                    ->title('Location démarrée.')
+                    ->actions([
+                        Action::make('entryReceipt')
+                            ->label('Imprimer le reçu d\'entrée')
+                            ->url(route('leases.entry-receipt', ['lease' => $lease]), shouldOpenInNewTab: true),
+                    ])
+                    ->persistent()
+                    ->send();
             });
     }
 
@@ -247,6 +258,22 @@ class LeasingActions
             ->action(function (array $data, Model $record, Action $action) use ($resolveLease): void {
                 self::run($action, fn () => app(CancelLease::class)->handle($resolveLease($record), $data['reason'] ?? null), 'Réservation annulée.');
             });
+    }
+
+    /**
+     * Reçu d'entrée imprimable : caution et premier loyer, à remettre à la signature ou à la remise des clés.
+     *
+     * @param  Closure(Model): ?Lease  $resolveLease
+     */
+    public static function entryReceipt(Closure $resolveLease): Action
+    {
+        return Action::make('entryReceipt')
+            ->label('Reçu d\'entrée')
+            ->icon('heroicon-o-receipt-percent')
+            ->color('gray')
+            ->visible(fn (Model $record): bool => $resolveLease($record) !== null && $resolveLease($record)->status !== LeaseStatus::Cancelled)
+            ->authorize(fn (Model $record): bool => auth()->user()->can('view', $resolveLease($record)))
+            ->url(fn (Model $record): string => route('leases.entry-receipt', ['lease' => $resolveLease($record)]), shouldOpenInNewTab: true);
     }
 
     /**

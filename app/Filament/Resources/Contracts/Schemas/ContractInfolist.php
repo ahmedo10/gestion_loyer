@@ -51,6 +51,23 @@ class ContractInfolist
                             ->label(fn (Contract $record): string => $record->lease->kind->rateLabel())
                             ->state(fn (Contract $record): string => Money::format($record->currentRent()))
                             ->helperText(fn (Contract $record): ?string => Money::toMillimes($record->currentRent()) !== Money::toMillimes($record->rent_amount) ? 'initial : '.Money::format($record->rent_amount) : null),
+                        TextEntry::make('rent_increase_rate')
+                            ->label('Révision annuelle')
+                            ->state(fn (Contract $record): ?string => $record->hasRentRevision() ? (float) $record->rent_increase_rate.' % à chaque anniversaire' : null)
+                            ->helperText(function (Contract $record): ?string {
+                                if (! $record->status->isInForce() || ! $record->hasRentRevision()) {
+                                    return null;
+                                }
+                                $due = $record->dueRentRevisions();
+                                if ($due !== []) {
+                                    return count($due).' révision(s) due(s) depuis le '.$due[0]->format('d/m/Y').' : bouton « Appliquer la révision ».';
+                                }
+                                $next = $record->nextRentRevision();
+
+                                return $next ? 'Prochaine le '.$next->format('d/m/Y').' : '.Money::format($record->revisedRent($record->currentRent())) : null;
+                            })
+                            ->color(fn (Contract $record): ?string => $record->status->isInForce() && $record->dueRentRevisions() !== [] ? 'warning' : null)
+                            ->placeholder('Aucune'),
                         TextEntry::make('deposit')->label('Caution')->formatStateUsing(fn ($state): ?string => Money::format($state)),
                         TextEntry::make('renewedFrom.number')
                             ->label('Renouvelle')

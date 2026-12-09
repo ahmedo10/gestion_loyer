@@ -28,6 +28,7 @@ class ContractFactory extends Factory
             'start_date' => today()->startOfMonth(),
             'end_date' => today()->startOfMonth()->addYear()->subDay(),
             'rent_amount' => 900,
+            'rent_increase_rate' => 5,
             'deposit' => 1800,
         ];
     }

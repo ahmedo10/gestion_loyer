@@ -28,6 +28,7 @@ class ViewInvoice extends ViewRecord
                 ->after(fn (Invoice $record) => $this->redirect(InvoiceResource::getUrl('view', ['record' => $record]), navigate: true)),
             BillingActions::recordPayment(fn (Invoice $record) => $record->tenant)
                 ->visible(fn (Invoice $record): bool => in_array($record->status, [InvoiceStatus::Unpaid, InvoiceStatus::Partial], true)),
+            BillingActions::rentReceipt(),
             BillingActions::cancelInvoice(),
         ];
     }

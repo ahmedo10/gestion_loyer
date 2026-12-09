@@ -39,6 +39,7 @@ class ContractTemplate
         'contract_guarantor_label' => 'Le garant',
         'contract_footer' => '',
         'contract_show_logo' => '1',
+        'contract_rent_increase_rate' => '5',
     ];
 
     /**
@@ -105,8 +106,8 @@ class ContractTemplate
             'title' => 'Révision du loyer',
             'title_ar' => 'مراجعة معين الكراء',
             'applies_to' => 'long_term',
-            'body' => 'Le loyer est majoré de plein droit de cinq pour cent (5 %) à chaque date anniversaire du contrat, sans qu\'il soit besoin d\'aucune formalité.',
-            'body_ar' => 'يقع الترفيع في معين الكراء بنسبة خمسة بالمائة (5%) في كل ذكرى سنوية لإبرام العقد، بصفة آلية ودون حاجة إلى أي إجراء.',
+            'body' => 'Le loyer est majoré de plein droit de {contrat.taux_revision_lettres} ({contrat.taux_revision}) à chaque date anniversaire du contrat, sans qu\'il soit besoin d\'aucune formalité.',
+            'body_ar' => 'يقع الترفيع في معين الكراء بنسبة {contrat.taux_revision_lettres} ({contrat.taux_revision}) في كل ذكرى سنوية لإبرام العقد، بصفة آلية ودون حاجة إلى أي إجراء.',
         ],
         [
             'title' => 'Caution',
@@ -273,8 +274,18 @@ class ContractTemplate
         'contrat.numero' => 'Numéro du contrat',
         'contrat.ville' => 'Ville de signature',
         'contrat.date_signature' => 'Date de signature (date d\'impression tant que le contrat n\'est pas signé)',
+        'contrat.taux_revision' => 'Taux de révision annuelle du loyer (« 5 % »)',
+        'contrat.taux_revision_lettres' => 'Taux de révision en lettres (« cinq pour cent »)',
         'date.jour' => 'Date d\'impression',
     ];
+
+    /**
+     * Taux de révision annuelle proposé pour un nouveau contrat longue durée (paramètres du modèle de contrat).
+     */
+    public static function defaultRentIncreaseRate(): float
+    {
+        return max(0, (float) str_replace(',', '.', self::value('contract_rent_increase_rate')));
+    }
 
     public static function value(string $name): string
     {
@@ -383,6 +394,8 @@ class ContractTemplate
         $end = $contract ? $contract->end_date : ($lease->end_date ?? $lease->planned_end_date);
         $rent = $contract?->rent_amount ?? $lease->rent_amount;
         $deposit = $contract?->deposit ?? $lease->deposit;
+        $increaseRate = (float) ($contract?->rent_increase_rate ?? ($lease->kind === LeaseKind::LongTerm ? self::defaultRentIncreaseRate() : 0));
+        $increaseRateLabel = rtrim(rtrim(number_format($increaseRate, 2, ',', ''), '0'), ',');
         $isShortTerm = $lease->kind === LeaseKind::ShortTerm;
         $days = $contract ? ($start && $end ? max(1, (int) $start->diffInDays($end)) : 1) : $lease->billableDays();
         $months = $start && $end ? max(1, (int) round($start->diffInMonths($end))) : null;
@@ -463,6 +476,10 @@ class ContractTemplate
             'contrat.numero' => $contract?->number ?? 'C-'.str_pad((string) ($lease->id ?? 0), 5, '0', STR_PAD_LEFT),
             'contrat.ville' => self::value('contract_city') ?: BusinessProfile::value('business_city'),
             'contrat.date_signature' => ($contract?->signed_on ?? Carbon::today())->format('d/m/Y'),
+            'contrat.taux_revision' => $ar ? $increaseRateLabel.'%' : $increaseRateLabel.' %',
+            'contrat.taux_revision_lettres' => $ar
+                ? Number::spell($increaseRate, 'ar').' بالمائة'
+                : Number::spell($increaseRate, 'fr').' pour cent',
             'date.jour' => Carbon::today()->format('d/m/Y'),
         ];
     }

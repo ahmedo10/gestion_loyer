@@ -2,6 +2,7 @@
 
 namespace App\Filament\Actions;
 
+use App\Actions\Contracts\ApplyRentRevision;
 use App\Actions\Contracts\CreateContract;
 use App\Actions\Contracts\RegisterContract;
 use App\Actions\Contracts\RenewContract;
@@ -197,7 +198,7 @@ class ContractActions
                 return [
                     'start_date' => $start->toDateString(),
                     'end_date' => $start->copy()->addMonths($months)->subDay()->toDateString(),
-                    'rent_amount' => Money::fromMillimes((int) round(Money::toMillimes($record->currentRent()) * 1.05)),
+                    'rent_amount' => $record->hasRentRevision() ? $record->revisedRent($record->currentRent()) : $record->currentRent(),
                     'language' => $record->language,
                 ];
             })
@@ -207,7 +208,7 @@ class ContractActions
                     DatePicker::make('end_date')->label('Fin')->after('start_date'),
                     TextInput::make('rent_amount')
                         ->label('Nouveau loyer')
-                        ->helperText('Proposé avec la majoration annuelle de 5 %.')
+                        ->helperText(fn (Contract $record): string => $record->hasRentRevision() ? 'Proposé avec la révision annuelle de '.(float) $record->rent_increase_rate.' % prévue au contrat.' : 'Loyer actuel.')
                         ->numeric()
                         ->minValue(0.001)
                         ->maxValue(Money::MAX_RENT)
@@ -226,6 +227,46 @@ class ContractActions
                 ), 'Contrat renouvelé : le nouveau contrat est à signer.');
 
                 $action->redirect(ContractResource::getUrl('view', ['record' => $renewal]));
+            });
+    }
+
+    /**
+     * Révision annuelle du loyer prévue au contrat, pour les dates anniversaires échues (appliquée aussi chaque nuit
+     * par loyer:apply-rent-revisions pour les anniversaires récents).
+     */
+    public static function applyRevision(): Action
+    {
+        return Action::make('applyRevision')
+            ->label('Appliquer la révision')
+            ->icon('heroicon-o-arrow-trending-up')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Réviser le loyer selon le contrat')
+            ->modalDescription(function (Contract $record): string {
+                $rent = $record->currentRent();
+                $steps = collect($record->dueRentRevisions())->map(function (Carbon $date) use ($record, &$rent): string {
+                    $previous = $rent;
+                    $rent = $record->revisedRent($rent);
+
+                    return 'au '.$date->format('d/m/Y').' : '.Money::format($previous).' → '.Money::format($rent);
+                });
+
+                return 'Révision de '.(float) $record->rent_increase_rate.' % prévue au contrat, '.$steps->join(' ; ').'. '
+                    .'Un avenant est créé par anniversaire et la location prend le nouveau loyer pour les prochaines factures ; les factures déjà émises ne changent pas.';
+            })
+            ->modalSubmitActionLabel('Appliquer')
+            ->visible(fn (Contract $record): bool => $record->status->isInForce()
+                && $record->lease->status === LeaseStatus::Active
+                && $record->dueRentRevisions() !== [])
+            ->authorize(fn (Contract $record): bool => auth()->user()->can('update', $record))
+            ->action(function (Contract $record, Action $action): void {
+                $amendments = self::run($action, fn (): array => app(ApplyRentRevision::class)->handle($record), null);
+
+                Notification::make()
+                    ->success()
+                    ->title('Loyer révisé : '.Money::format(end($amendments)->new_rent_amount))
+                    ->body(count($amendments).' avenant(s) de révision ajouté(s) au contrat.')
+                    ->send();
             });
     }
 

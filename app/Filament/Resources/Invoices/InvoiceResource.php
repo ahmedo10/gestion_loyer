@@ -116,6 +116,7 @@ class InvoiceResource extends Resource
             ])
             ->recordUrl(fn (Invoice $record): string => self::getUrl('view', ['record' => $record]))
             ->recordActions([
+                BillingActions::rentReceipt()->iconButton()->tooltip('Imprimer la quittance'),
                 BillingActions::addInvoiceLine()->iconButton()->tooltip('Remise ou frais'),
                 BillingActions::recordPayment(fn (Invoice $record) => $record->tenant)
                     ->visible(fn (Invoice $record): bool => in_array($record->status, [InvoiceStatus::Unpaid, InvoiceStatus::Partial], true)),

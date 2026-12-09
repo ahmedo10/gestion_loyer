@@ -94,6 +94,30 @@ class LeaseExitSheetTest extends TestCase
             ->assertActionHidden('exitSheet');
     }
 
+    public function test_the_entry_receipt_shows_the_deposit_and_the_first_rent_received(): void
+    {
+        $lease = $this->leaseWithTwoInvoices();
+        $payment = app(RecordPayment::class)->handle($lease->tenant, 900, PaymentMethod::Cash, Carbon::parse('2026-09-01 10:00'));
+
+        $this->get(route('leases.entry-receipt', $lease))
+            ->assertOk()
+            ->assertSee('Reçu d\'entrée', false)
+            ->assertSee('Caution (dépôt de garantie)')
+            ->assertSee('Premier loyer')
+            ->assertSee($payment->receipt_number)
+            ->assertSee('deux mille cinq cents dinars')
+            ->assertSee('Nombre de clés remises');
+
+        Livewire::test(ViewLease::class, ['record' => $lease->getRouteKey()])
+            ->assertActionVisible('entryReceipt');
+
+        $cancelled = Lease::factory()->create(['status' => LeaseStatus::Cancelled]);
+        $this->get(route('leases.entry-receipt', $cancelled))->assertNotFound();
+
+        auth()->logout();
+        $this->get(route('leases.entry-receipt', $lease))->assertForbidden();
+    }
+
     private function leaseWithTwoInvoices(): Lease
     {
         $lease = Lease::factory()->create(['status' => LeaseStatus::Active, 'start_date' => '2026-09-01', 'planned_end_date' => '2027-08-31', 'deposit' => 1600]);

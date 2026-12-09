@@ -119,6 +119,14 @@ class ManageContract extends Page
                 Section::make('Mise en page')
                     ->columnSpan(1)
                     ->schema([
+                        TextInput::make('contract_rent_increase_rate')
+                            ->label('Révision annuelle du loyer')
+                            ->helperText('Taux proposé pour les nouveaux contrats longue durée, appliqué à chaque date anniversaire. 0 : pas de révision.')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(50)
+                            ->suffix('%')
+                            ->required(),
                         TextInput::make('contract_city')->label('Ville de signature')->helperText('Vide : la ville du bailleur.')->maxLength(100),
                         TextInput::make('contract_owner_label')->label('Signature du bailleur')->required()->maxLength(60),
                         TextInput::make('contract_owner_label_ar')->label('Signature du bailleur (arabe)')->extraInputAttributes(['dir' => 'rtl'])->required()->maxLength(60),

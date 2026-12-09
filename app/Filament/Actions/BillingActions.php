@@ -140,6 +140,20 @@ class BillingActions
             });
     }
 
+    /**
+     * Quittance de loyer d'une facture soldée, ou reçu partiel tant qu'il reste un solde.
+     */
+    public static function rentReceipt(): Action
+    {
+        return Action::make('rentReceipt')
+            ->label(fn (Invoice $record): string => $record->status === InvoiceStatus::Paid ? 'Quittance' : 'Reçu partiel')
+            ->icon('heroicon-o-printer')
+            ->color('gray')
+            ->visible(fn (Invoice $record): bool => $record->status !== InvoiceStatus::Cancelled && Money::toMillimes($record->paid_amount) > 0)
+            ->authorize(fn (Invoice $record): bool => auth()->user()->can('view', $record))
+            ->url(fn (Invoice $record): string => route('invoices.rent-receipt', $record), shouldOpenInNewTab: true);
+    }
+
     public static function cancelInvoice(): Action
     {
         return Action::make('cancelInvoice')

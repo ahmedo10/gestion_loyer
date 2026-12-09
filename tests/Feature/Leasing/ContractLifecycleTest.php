@@ -3,6 +3,7 @@
 namespace Tests\Feature\Leasing;
 
 use App\Actions\Contracts\AddAmendment;
+use App\Actions\Contracts\ApplyRentRevision;
 use App\Actions\Contracts\CreateContract;
 use App\Actions\Contracts\RegisterContract;
 use App\Actions\Contracts\RenewContract;
@@ -152,6 +153,67 @@ class ContractLifecycleTest extends TestCase
         $this->assertSame(ContractStatus::Signed, $extended->fresh()->status);
     }
 
+    public function test_the_yearly_revision_raises_the_rent_at_each_due_anniversary_with_an_amendment(): void
+    {
+        $lease = Lease::factory()->create(['status' => LeaseStatus::Active, 'start_date' => '2024-10-01', 'planned_end_date' => '2027-09-30', 'rent_amount' => 800]);
+        $contract = app(CreateContract::class)->handle($lease, ContractLanguage::French);
+        $this->assertSame('5.00', $contract->rent_increase_rate);
+        app(SignContract::class)->handle($contract, Carbon::parse('2024-10-01'));
+
+        $amendments = app(ApplyRentRevision::class)->handle($contract);
+
+        $this->assertSame(['2025-10-01', '2026-10-01'], array_map(fn ($amendment): string => $amendment->effective_on->toDateString(), $amendments));
+        $this->assertSame(['840.000', '882.000'], array_map(fn ($amendment): string => $amendment->new_rent_amount, $amendments));
+        $this->assertSame(AmendmentKind::RentChange, $amendments[0]->kind);
+        $this->assertSame('882.000', $lease->fresh()->rent_amount);
+        $this->assertSame([], $contract->fresh(['lease', 'amendments'])->dueRentRevisions());
+
+        $this->assertRuleBroken(fn () => app(ApplyRentRevision::class)->handle($contract), 'Aucune révision');
+    }
+
+    public function test_the_nightly_task_applies_only_recent_anniversaries_unless_catching_up(): void
+    {
+        $recent = $this->signedContractStartingOn('2025-10-01');
+        $old = $this->signedContractStartingOn('2025-06-01');
+
+        $this->artisan('loyer:apply-rent-revisions')->assertSuccessful();
+
+        $this->assertSame('840.000', $recent->lease->fresh()->rent_amount);
+        $this->assertSame('800.000', $old->lease->fresh()->rent_amount);
+
+        $this->artisan('loyer:apply-rent-revisions', ['--rattrapage' => true])->assertSuccessful();
+
+        $this->assertSame('840.000', $old->lease->fresh()->rent_amount);
+        $this->assertSame('840.000', $recent->lease->fresh()->rent_amount);
+    }
+
+    public function test_the_revision_rate_is_printed_in_the_contract_and_a_zero_rate_disables_it(): void
+    {
+        $contract = app(CreateContract::class)->handle($this->activeLease(), ContractLanguage::French);
+        $contract->update(['rent_increase_rate' => 3.5]);
+
+        $this->get(route('contracts.show', ['contract' => $contract, 'lang' => 'fr']))->assertOk()->assertSee('trois virgule cinq pour cent (3,5 %)', false);
+
+        $contract->update(['rent_increase_rate' => 0]);
+        $this->assertFalse($contract->fresh('lease')->hasRentRevision());
+        $this->assertNull(app(CreateContract::class)->handle(Lease::factory()->shortTerm()->create(), ContractLanguage::French)->rent_increase_rate);
+    }
+
+    public function test_the_contract_page_offers_the_due_revision(): void
+    {
+        $contract = $this->signedContractStartingOn('2025-10-01');
+
+        Livewire::test(ViewContract::class, ['record' => $contract->getRouteKey()])
+            ->assertActionVisible('applyRevision')
+            ->callAction('applyRevision')
+            ->assertHasNoActionErrors();
+
+        $this->assertSame('840.000', $contract->lease->fresh()->rent_amount);
+
+        Livewire::test(ViewContract::class, ['record' => $contract->getRouteKey()])
+            ->assertActionHidden('applyRevision');
+    }
+
     public function test_the_contract_screens_drive_the_lifecycle(): void
     {
         $lease = $this->activeLease();
@@ -204,6 +266,19 @@ class ContractLifecycleTest extends TestCase
         $contract = app(CreateContract::class)->handle($this->activeLease(), ContractLanguage::French);
 
         return app(SignContract::class)->handle($contract, today());
+    }
+
+    private function signedContractStartingOn(string $start): Contract
+    {
+        $lease = Lease::factory()->create([
+            'status' => LeaseStatus::Active,
+            'start_date' => $start,
+            'planned_end_date' => Carbon::parse($start)->addYears(3)->subDay(),
+            'rent_amount' => 800,
+        ]);
+        $contract = app(CreateContract::class)->handle($lease, ContractLanguage::French);
+
+        return app(SignContract::class)->handle($contract, Carbon::parse($start))->load('lease');
     }
 
     private function assertRuleBroken(callable $operation, string $message): void

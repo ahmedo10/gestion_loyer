@@ -3,8 +3,10 @@
 namespace App\Filament\Resources\Contracts\Schemas;
 
 use App\Enums\ContractLanguage;
+use App\Enums\LeaseKind;
 use App\Models\Contract;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -30,6 +32,15 @@ class ContractForm
                             ->options(ContractLanguage::class)
                             ->inline()
                             ->required(),
+                        TextInput::make('rent_increase_rate')
+                            ->label('Révision annuelle du loyer')
+                            ->helperText('Appliquée au loyer à chaque date anniversaire du contrat (article « Révision du loyer »). 0 : pas de révision.')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(50)
+                            ->suffix('%')
+                            ->visible(fn (?Contract $record): bool => $record?->lease?->kind === LeaseKind::LongTerm)
+                            ->disabled($locked),
                         Textarea::make('special_clauses')
                             ->label('Clauses particulières (français)')
                             ->rows(4)

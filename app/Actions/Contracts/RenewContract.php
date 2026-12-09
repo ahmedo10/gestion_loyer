@@ -62,6 +62,7 @@ class RenewContract
                 'start_date' => $startDate,
                 'end_date' => $endDate,
                 'rent_amount' => Money::fromMillimes(Money::toMillimes($rentAmount)),
+                'rent_increase_rate' => $contract->rent_increase_rate,
                 'deposit' => $lease->deposit,
                 'special_clauses' => $contract->special_clauses,
                 'special_clauses_ar' => $contract->special_clauses_ar,

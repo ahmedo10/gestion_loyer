@@ -37,6 +37,7 @@ class InvoicesRelationManager extends RelationManager
                 BillingActions::createExtraInvoice(fn (): Model => $this->getOwnerRecord()),
             ])
             ->recordActions([
+                BillingActions::rentReceipt(),
                 BillingActions::addInvoiceLine()->iconButton()->tooltip('Remise ou frais'),
                 BillingActions::cancelInvoice(),
             ]);
