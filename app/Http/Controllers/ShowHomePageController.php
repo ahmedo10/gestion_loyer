@@ -32,13 +32,18 @@ class ShowHomePageController extends Controller
         $cards = $properties->map(fn (Property $property): array => $this->card($property, in_array($property->id, $freeIds, true)));
 
         return view('site.home', [
+            'mainCity' => $cards->pluck('city')->filter()->countBy()->sortDesc()->keys()->first(),
+            'offersShortTerm' => $cards->contains('shortTerm', true),
             'name' => BusinessProfile::name(),
             'value' => fn (string $field): string => BusinessProfile::value($field),
             'logoUrl' => BusinessProfile::logoUrl(),
             'heroImageUrl' => BusinessProfile::mediaUrl(BusinessProfile::value('site_hero_image')),
             'galleryUrls' => collect(BusinessProfile::galleryPaths())->map(fn (string $path): ?string => BusinessProfile::mediaUrl($path))->filter()->values(),
             'about' => collect(preg_split('/\R+/', BusinessProfile::value('site_about')))->map(fn (string $line): string => trim($line))->filter()->values(),
-            'services' => BusinessProfile::services(),
+            'services' => array_map(fn (array $service): array => [
+                ...$service,
+                'imageUrl' => is_string($service['image'] ?? null) ? BusinessProfile::mediaUrl($service['image']) : null,
+            ], BusinessProfile::services()),
             'properties' => $cards,
             'propertyTypes' => $this->propertyTypes($cards),
             'stats' => [
@@ -57,7 +62,7 @@ class ShowHomePageController extends Controller
     /**
      * Fiche publique d'un bien : uniquement des informations destinées aux visiteurs.
      *
-     * @return array{type: string, typeLabel: string, name: string, city: ?string, details: list<string>, prices: list<string>, photoUrl: ?string, free: bool}
+     * @return array{type: string, typeLabel: string, name: string, city: ?string, details: list<string>, prices: list<string>, photoUrl: ?string, free: bool, shortTerm: bool}
      */
     private function card(Property $property, bool $isFree): array
     {
@@ -87,6 +92,7 @@ class ShowHomePageController extends Controller
             'prices' => $prices,
             'photoUrl' => BusinessProfile::mediaUrl($property->photo_path),
             'free' => $isFree,
+            'shortTerm' => $property->rental_mode->allows(LeaseKind::ShortTerm),
         ];
     }
 
@@ -94,13 +100,14 @@ class ShowHomePageController extends Controller
      * Biens regroupés par type : nombre de biens et nombre de biens libres aujourd'hui.
      *
      * @param  Collection<int, array{type: string, typeLabel: string, free: bool}>  $cards
-     * @return Collection<int, array{label: string, count: int, free: int}>
+     * @return Collection<int, array{type: string, label: string, count: int, free: int}>
      */
     private function propertyTypes(Collection $cards): Collection
     {
         return $cards
             ->groupBy('type')
-            ->map(fn (Collection $group): array => [
+            ->map(fn (Collection $group, string $type): array => [
+                'type' => $type,
                 'label' => $group->first()['typeLabel'],
                 'count' => $group->count(),
                 'free' => $group->where('free', true)->count(),

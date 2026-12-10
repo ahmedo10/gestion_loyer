@@ -53,12 +53,30 @@ class BusinessProfile
      * Services présentés sur le site tant que le gérant n'a rien saisi.
      */
     public const DEFAULT_SERVICES = [
-        ['title' => 'Location longue durée', 'description' => 'Maisons, appartements et locaux loués au mois, avec contrat de bail.'],
-        ['title' => 'Location courte durée', 'description' => 'Logements meublés, véhicules et matériel loués à la journée.'],
-        ['title' => 'Biens entretenus', 'description' => 'Chaque bien est vérifié et entretenu entre deux locations.'],
-        ['title' => 'Contrat et reçus', 'description' => 'Un contrat clair et un reçu pour chaque paiement.'],
-        ['title' => 'Paiement souple', 'description' => 'Espèces, virement, chèque ou carte.'],
-        ['title' => 'Interventions rapides', 'description' => 'Une équipe disponible pour les réparations pendant la location.'],
+        ['title' => 'Location longue durée', 'description' => 'Maisons, appartements et locaux loués au mois, avec contrat de bail.', 'icon' => 'calendar'],
+        ['title' => 'Location courte durée', 'description' => 'Logements meublés, véhicules et matériel loués à la journée.', 'icon' => 'clock'],
+        ['title' => 'Biens entretenus', 'description' => 'Chaque bien est vérifié et entretenu entre deux locations.', 'icon' => 'shield'],
+        ['title' => 'Contrat et reçus', 'description' => 'Un contrat clair et un reçu pour chaque paiement.', 'icon' => 'handshake'],
+        ['title' => 'Paiement souple', 'description' => 'Espèces, virement, chèque ou carte.', 'icon' => 'card'],
+        ['title' => 'Interventions rapides', 'description' => 'Une équipe disponible pour les réparations pendant la location.', 'icon' => 'wrench'],
+    ];
+
+    /**
+     * Icônes proposées pour illustrer un service du site.
+     *
+     * @var array<string, string>
+     */
+    public const SERVICE_ICONS = [
+        'calendar' => 'Calendrier',
+        'clock' => 'Horloge',
+        'shield' => 'Bouclier',
+        'handshake' => 'Poignée de main',
+        'card' => 'Carte bancaire',
+        'wrench' => 'Outils',
+        'key' => 'Clé',
+        'home' => 'Maison',
+        'car' => 'Véhicule',
+        'phone' => 'Téléphone',
     ];
 
     public static function value(string $name): string

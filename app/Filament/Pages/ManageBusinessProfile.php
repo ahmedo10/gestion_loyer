@@ -11,6 +11,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -152,6 +153,11 @@ class ManageBusinessProfile extends Page
                                     ->schema([
                                         TextInput::make('title')->label('Service')->required()->maxLength(60),
                                         TextInput::make('description')->label('Description')->maxLength(160),
+                                        Select::make('icon')->label('Icône')->options(BusinessProfile::SERVICE_ICONS)->placeholder('Automatique'),
+                                        self::imageUpload('image')
+                                            ->label('Photo')
+                                            ->helperText('Facultative : une illustration est affichée sinon. 4 Mo au maximum.')
+                                            ->maxSize(4096),
                                     ])
                                     ->columns(2)
                                     ->maxItems(12)
@@ -242,6 +248,7 @@ class ManageBusinessProfile extends Page
         return array_values(array_filter([
             ...array_map(fn (string $field): string => BusinessProfile::value($field), self::MEDIA_FIELDS),
             ...BusinessProfile::galleryPaths(),
+            ...array_map(fn (array $service): string => is_string($service['image'] ?? null) ? $service['image'] : '', BusinessProfile::services()),
         ]));
     }
 }
